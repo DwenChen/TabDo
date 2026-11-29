@@ -370,8 +370,8 @@
       "window": {
         "position": "cursor",
         "resizable": true,
-        "width": 520,
-        "height": 340
+        "width": 420,
+        "height": 270
       },
       "cmds": [
         "扫码",

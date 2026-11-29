@@ -1,0 +1,27 @@
+{
+  "id": "maintenance-spec-docs-and-release-1.5.15",
+  "date": "2026-11-29",
+  "version": "1.5.15",
+  "summary": "按工程维护规范完成仓库结构与文档体系整改，更新推送与发布验证策略，并发布 TabDo 1.5.15",
+  "changes": [
+    "新增 scripts/backup-project.cjs 与 package.json 的 backup/backup:restore 命令，在 .gitignore 与 electron-builder.yml 隔离 .backup/，实现改动前单份最新备份（.backup/project_latest.tar.gz）。",
+    "按工程维护规范重组文档入口：新增全局入口 AGENT.md，将 docs/maintenance.md 规范化为 docs/Maintenance.md，将 docs/project.md 与 docs/architecture.md 合并为完成态客观报告 docs/Project.md，将 docs/history/bugs.json 迁入 docs/BUGS.json 并规范 7 字段与枚举状态（新增 BUG-QR-WINDOW-RESIZE），同步由 project-maintenance.cjs 生成符合 6 字段规范的 docs/CHANGES.json，并将 26 篇专题文档归位至 docs/specs/。",
+    "更新 scripts/project-maintenance.cjs、scripts/check-docs.mjs 与 tests/scripts/* 测试（新增 backupProject.test.ts），使 docs:check 递归校验 docs/specs/ 与各组件 README 的全部本地链接、锚点、工具清单及教程正文。",
+    "更新 push、云端构建与 Release 流程规范：明确 push、云端构建与 Release 前不必运行全量回归，Release 后不必下载产物本地校验，除非当前用户明确要求。",
+    "全面审校修订 README.md、CONTRIBUTING.md、AGENTS.md、changelog.md、docs/README.md、docs/specs/*、internal-plugins/*/README.md、resources/*/README.md、src/main/core/lmdb/README.md 与 tests/*/README.md，拆分演示录屏长段落并同步精简 internal-plugins/setting/src/views/UsageGuide/tutorialChapters.ts 与 docs/specs/usage-guide.md；清理根目录残留 .trae-html-share-packages/、.screenshots/ 及 .artifacts/ 过期一次性脚本日志。",
+    "同步包含扫码独立窗口自由缩放修复在内的工作区变更，更新 package.json 与 changelog.md 至 1.5.15 并同步至 .local/portable-preview/。"
+  ],
+  "checks": [
+    "corepack pnpm backup 在改动前生成单份最新备份 .backup/project_latest.tar.gz（2039 个文件，65929577 字节，SHA-256 校验通过）。",
+    "pnpm typecheck（node 与 web）及 pnpm typecheck:setting 均通过；eslint 针对本次修改脚本、测试与 tutorialChapters.ts 检查 0 错误。",
+    "node scripts/run-tests.cjs unit 运行 8 个受影响单测文件共 48 项全部通过（归档 .artifacts/runs/2026-11-29T14-08-30-769Z-unit）。",
+    "pnpm test:e2e tests/e2e/local-tutorial.spec.ts --workers=1 通过（1 项 52.2 秒，归档 .artifacts/runs/2026-11-29T14-09-10-957Z-e2e）；已查看 tutorial-presentation.png 与 tutorial-dark.png，第 9 章分段排版与明暗主题正常。",
+    "pnpm build、pnpm preview:sync 与 pnpm test:preview:resources 通过（保留 258 个既有配置与插件文件，核验 2145 个程序文件、367 个内置插件文件、11842 个媒体依赖，版本 1.5.15）；已清理本次消费暂存与上轮 update-1795940195875/previous-resources。",
+    "pnpm docs:check（47 个文档、312 条本地链接、43 个功能码、16 章/78 步教程，0 错误）与 pnpm maintain / pnpm maintain:check 通过。"
+  ],
+  "pending": [
+    "按更新后流程规范，本轮 push 前未运行全量回归，Release 后不下载产物做本地 SHA-256/SHA-512 与 ZIP 校验（仅核对云端工作流、标签、Release 状态与附件上传）。",
+    "扫码独立窗口在正常交互式桌面通过 PreviewPortable.cmd 拖动边缘缩放仍保留人工验收。"
+  ],
+  "preview": "已同步 .local/portable-preview，保留既有 258 个配置与插件文件，2145 个程序文件逐文件核验通过，版本 1.5.15"
+}

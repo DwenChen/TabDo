@@ -7,21 +7,48 @@ import { marked } from 'marked'
 import ts from 'typescript'
 
 /**
- * 收集当前维护的文档，不将历史记录中的旧路径当作现行入口。
+ * 递归收集目录下待检查的 Markdown 文件，跳过自动生成目录与依赖。
+ * @param {string} root 仓库根目录。
+ * @param {string} relative 相对目录路径。
+ * @param {Set<string>} skipDirs 需要跳过的相对目录。
+ * @returns {string[]} 相对路径列表。
+ */
+function collectMarkdown(root, relative, skipDirs = new Set()) {
+  const directory = path.join(root, relative)
+  if (!fs.existsSync(directory)) return []
+  const result = []
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) continue
+    const file = `${relative}/${entry.name}`
+    if (entry.isDirectory()) {
+      if (!skipDirs.has(file) && entry.name !== 'node_modules')
+        result.push(...collectMarkdown(root, file, skipDirs))
+    } else if (entry.isFile() && entry.name.endsWith('.md')) result.push(file)
+  }
+  return result
+}
+
+/**
+ * 收集当前维护的文档，包含 docs/specs 与组件说明，不将历史生成目录中的旧路径当作现行入口。
  * @param {string} root 仓库根目录。
  * @returns {string[]} 待检查文档的相对路径。
  */
 function documentFiles(root) {
   const files = fs.readdirSync(root).filter((file) => file.endsWith('.md'))
-  const docs = path.join(root, 'docs')
-  if (fs.existsSync(docs))
-    files.push(
-      ...fs
-        .readdirSync(docs)
-        .filter((file) => file.endsWith('.md'))
-        .map((file) => `docs/${file}`)
-    )
-  for (const file of ['tests/README.md', 'tests/regressions/README.md', 'scripts/README.md'])
+  files.push(...collectMarkdown(root, 'docs', new Set(['docs/generated'])))
+  for (const file of [
+    'tests/README.md',
+    'tests/regressions/README.md',
+    'scripts/README.md',
+    'internal-plugins/setting/README.md',
+    'internal-plugins/system/README.md',
+    'internal-plugins/system/presentation/README.md',
+    'resources/lib/win/SCREENSHOT.md',
+    'resources/providers/README.md',
+    'resources/recorder/README.md',
+    'resources/tools-floating-ui.md',
+    'src/main/core/lmdb/README.md'
+  ])
     if (fs.existsSync(path.join(root, file))) files.push(file)
   return files
 }
@@ -115,13 +142,16 @@ export function checkDocumentation(root) {
       feature.cmds.filter((command) => typeof command === 'string')
     ).length
   }
-  const catalog = fs.readFileSync(path.join(root, 'docs/tools-catalog.md'), 'utf8')
+  const catalogPath = fs.existsSync(path.join(root, 'docs/specs/tools-catalog.md'))
+    ? 'docs/specs/tools-catalog.md'
+    : 'docs/tools-catalog.md'
+  const catalog = fs.readFileSync(path.join(root, catalogPath), 'utf8')
   if (
     !catalog.includes(
       `共 ${counts.features} 个功能码、${counts.groups} 个分类、${counts.ordinary} 个普通文字指令`
     )
   )
-    errors.push('docs/tools-catalog.md: 统计与plugin.json不一致')
+    errors.push(`${catalogPath}: 统计与plugin.json不一致`)
   const table = marked
     .lexer(catalog)
     .find((token) => token.type === 'table' && token.header.some((cell) => cell.text === '功能码'))
@@ -135,7 +165,7 @@ export function checkDocumentation(root) {
         rows.filter((row) => row.code === feature.code && row.group === feature.group).length !== 1
     )
   )
-    errors.push('docs/tools-catalog.md: 功能码表或分类与plugin.json不一致')
+    errors.push(`${catalogPath}: 功能码表或分类与plugin.json不一致`)
   const source = fs.readFileSync(
     path.join(root, 'internal-plugins/setting/src/views/UsageGuide/tutorialChapters.ts'),
     'utf8'
@@ -148,14 +178,15 @@ export function checkDocumentation(root) {
     { timeout: 1000 }
   )
   const chapters = context.exports.tutorialChapters
-  const guide = visibleText(
-    marked.parse(fs.readFileSync(path.join(root, 'docs/usage-guide.md'), 'utf8'))
-  )
+  const guidePath = fs.existsSync(path.join(root, 'docs/specs/usage-guide.md'))
+    ? 'docs/specs/usage-guide.md'
+    : 'docs/usage-guide.md'
+  const guide = visibleText(marked.parse(fs.readFileSync(path.join(root, guidePath), 'utf8')))
   let steps = 0
   for (const chapter of chapters) {
     const paragraphs = [chapter.title, chapter.intro, ...chapter.steps, ...chapter.tips]
     if (paragraphs.some((paragraph) => !guide.includes(visibleText(paragraph))))
-      errors.push(`docs/usage-guide.md: ${chapter.id} 与应用内教程不一致`)
+      errors.push(`${guidePath}: ${chapter.id} 与应用内教程不一致`)
     steps += chapter.steps.length
   }
   return {

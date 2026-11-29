@@ -7,7 +7,7 @@
 - `plugin.json`：声明翻译与 OCR。声明 key 在此恰好等于 type，实际插件可用不同 key 注册多个同类渠道。
 - `preload.js`：注册模拟 handler，展示输入和输出结构。
 
-翻译输入为文本，OCR 输入为图片；契约、默认渠道和生命周期要求见 [Provider 开发指南](../../provider-development-guide.md)与[插件规范](../../plugin-development.md)。
+翻译输入为文本，OCR 输入为图片；契约、默认渠道和生命周期要求见 [Provider 开发指南](../../specs/provider-development-guide.md)与[插件规范](../../specs/plugin-development.md)。
 
 ## 接入流程
 

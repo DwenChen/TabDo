@@ -167,6 +167,44 @@ function normalizeLineEndings(root) {
   return count
 }
 
+const VALID_BUG_STATUSES = new Set([
+  'open',
+  'in_progress',
+  'fixed',
+  'verified',
+  'closed',
+  'wontfix'
+])
+
+/**
+ * 读取并校验 Bug 台账，优先读取规范入口 docs/BUGS.json。
+ * @param {string} root 项目根目录。
+ * @returns {Object[]} Bug 记录数组。
+ * @throws {Error} 缺少台账文件、必填字段缺失或状态值不在允许枚举内时抛出。
+ */
+function readBugs(root) {
+  const canonical = path.join(root, 'docs/BUGS.json')
+  const legacy = path.join(root, 'docs/history/bugs.json')
+  const target = fs.existsSync(canonical) ? canonical : legacy
+  const bugs = JSON.parse(fs.readFileSync(target, 'utf8'))
+  if (!Array.isArray(bugs)) throw new Error('BUGS.json must be an array')
+  if (target === canonical) {
+    for (const bug of bugs) {
+      if (
+        !bug.id ||
+        !bug.title ||
+        !VALID_BUG_STATUSES.has(bug.status) ||
+        typeof bug.cause !== 'string' ||
+        typeof bug.fix !== 'string' ||
+        !Array.isArray(bug.cases) ||
+        typeof bug.coverage !== 'string'
+      )
+        throw new Error('Invalid bug entry in docs/BUGS.json: ' + (bug.id || '(missing id)'))
+    }
+  }
+  return bugs
+}
+
 /**
  * 校验并读取结构化变更记录，记录中的测试状态只能来自实际执行或明确的历史证据。
  * @param {string} root 项目根目录。
@@ -188,12 +226,12 @@ function readEntries(root) {
         throw new Error('Incomplete maintenance entry: ' + file)
       for (const test of entry.tests || [])
         if (!fs.existsSync(path.join(root, test))) throw new Error('Missing recorded test: ' + test)
-      return { ...entry, file }
+      return { ...entry, pending: Array.isArray(entry.pending) ? entry.pending : [], file }
     })
 }
 
 /**
- * 生成目录与全量测试索引、变更索引和故障台账，不把本地数据或日志内容写入可提交文档。
+ * 生成目录与全量测试索引、结构化变更台账和只读展示索引，不把本地数据或日志内容写入可提交文档。
  * @param {string} root 项目根目录。
  * @returns {Object<string, string>} 生成文档的相对路径和内容。
  */
@@ -203,11 +241,11 @@ function renderIndexes(root) {
   const groups = JSON.parse(
     fs.readFileSync(path.join(root, 'tests/regressions/suites.json'), 'utf8')
   )
-  const bugs = JSON.parse(fs.readFileSync(path.join(root, 'docs/history/bugs.json'), 'utf8'))
+  const bugs = readBugs(root)
   const lines = [
     '# 项目与测试索引',
     '',
-    '> 由 `pnpm maintain` 自动生成；职责与规则见 [维护必读](../maintenance.md)。',
+    '> 由 `pnpm maintain` 自动生成；维护规则见 [维护流程](../Maintenance.md)，项目总览见 [项目报告](../Project.md)。',
     '',
     '## 稳定目录',
     ''
@@ -216,10 +254,11 @@ function renderIndexes(root) {
     src: 'Electron 宿主、预加载和主渲染器',
     'internal-plugins': '随包设置与工具插件',
     resources: '运行时脚本、原生二进制与许可',
-    scripts: '开发、维护、预览、验证及发布辅助入口',
+    scripts: '开发、备份、维护、预览及发布辅助入口',
     tests: '单测、源码 Electron E2E、回归集',
-    docs: '架构、规范、变更与问题记录',
+    docs: '维护规范、项目报告、结构化台账与专题规范（specs/）',
     build: '安装器与云端打包钩子',
+    '.backup': '改动前单份最新本地备份，不提交',
     '.local': '本机活跃预览和数据，不提交',
     '.artifacts': '本机测试证据、历史材料和回退备份，不提交'
   }
@@ -242,7 +281,20 @@ function renderIndexes(root) {
     lines.push(
       `- \`${name}\`：${group.unit.length} 个单测文件、${group.e2e.length} 个源码 E2E 文件。`
     )
-  const history = ['# 变更索引', '', '> 自动生成；原始记录在 [entries](../history/entries/)。', '']
+  const changesLedger = entries.map((entry) => ({
+    id: entry.id,
+    date: entry.date,
+    summary: entry.summary,
+    changes: entry.changes,
+    checks: entry.checks,
+    pending: entry.pending
+  }))
+  const history = [
+    '# 变更索引',
+    '',
+    '> 自动生成；结构化台账见 [CHANGES.json](../CHANGES.json)，分轮原始记录在 [entries](../history/entries/)。',
+    ''
+  ]
   for (const entry of [...entries].reverse())
     history.push(
       `## ${entry.date} · ${entry.summary}`,
@@ -257,7 +309,7 @@ function renderIndexes(root) {
   const issues = [
     '# Bug 与待验收边界',
     '',
-    '> 自动生成；状态只描述已有证据，不以加入测试清单替代实际验证。',
+    '> 自动生成；结构化台账见 [BUGS.json](../BUGS.json)，状态只描述已有证据，不以加入测试清单替代实际验证。',
     ''
   ]
   for (const bug of bugs)
@@ -274,6 +326,7 @@ function renderIndexes(root) {
       ''
     )
   return {
+    'docs/CHANGES.json': JSON.stringify(changesLedger, null, 2) + '\n',
     'docs/generated/PROJECT_INDEX.md': lines.join('\n').trimEnd() + '\n',
     'docs/generated/CHANGES.md': history.join('\n').trimEnd() + '\n',
     'docs/generated/BUGS.md': issues.join('\n').trimEnd() + '\n'
@@ -319,9 +372,11 @@ function prepare(root, checkOnly = false) {
       '\0'
     )
     if (
-      tracked.some((file) => /^(?:\.local|\.artifacts|test-results|playwright-report)\//.test(file))
+      tracked.some((file) =>
+        /^(?:\.backup|\.local|\.artifacts|test-results|playwright-report)\//.test(file)
+      )
     )
-      throw new Error('Private preview data or test artifacts are tracked by Git')
+      throw new Error('Private preview data, backup or test artifacts are tracked by Git')
   }
   return changed
 }
@@ -340,8 +395,12 @@ function prepareCommit(root) {
   })
     .split('\0')
     .filter(Boolean)
-  if (staged.some((file) => /^(?:\.local|\.artifacts|test-results|playwright-report)\//.test(file)))
-    throw new Error('Private preview data or test artifacts must not be committed')
+  if (
+    staged.some((file) =>
+      /^(?:\.backup|\.local|\.artifacts|test-results|playwright-report)\//.test(file)
+    )
+  )
+    throw new Error('Private preview data, backup or test artifacts must not be committed')
   if (!staged.some((file) => /^docs\/history\/entries\/.+\.json$/.test(file)))
     throw new Error(
       '本次提交必须新增或更新 docs/history/entries/*.json，记录修改、Bug、测试和预览状态。'
@@ -356,6 +415,7 @@ module.exports = {
   organize,
   listFiles,
   normalizeLineEndings,
+  readBugs,
   readEntries,
   renderIndexes,
   prepare,

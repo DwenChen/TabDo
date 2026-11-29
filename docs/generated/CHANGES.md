@@ -1,6 +1,38 @@
 # 变更索引
 
-> 自动生成；原始记录在 [entries](../history/entries/)。
+> 自动生成；结构化台账见 [CHANGES.json](../CHANGES.json)，分轮原始记录在 [entries](../history/entries/)。
+
+## 2026-11-29 · 按工程维护规范完成仓库结构与文档体系整改，更新推送与发布验证策略，并发布 TabDo 1.5.15
+
+记录：[maintenance-spec-docs-and-release-1.5.15](../../docs/history/entries/2026-11-29-04-maintenance-spec-docs-and-release-1.5.15.json)；版本：1.5.15。
+
+- 新增 scripts/backup-project.cjs 与 package.json 的 backup/backup:restore 命令，在 .gitignore 与 electron-builder.yml 隔离 .backup/，实现改动前单份最新备份（.backup/project_latest.tar.gz）。
+- 按工程维护规范重组文档入口：新增全局入口 AGENT.md，将 docs/maintenance.md 规范化为 docs/Maintenance.md，将 docs/project.md 与 docs/architecture.md 合并为完成态客观报告 docs/Project.md，将 docs/history/bugs.json 迁入 docs/BUGS.json 并规范 7 字段与枚举状态（新增 BUG-QR-WINDOW-RESIZE），同步由 project-maintenance.cjs 生成符合 6 字段规范的 docs/CHANGES.json，并将 26 篇专题文档归位至 docs/specs/。
+- 更新 scripts/project-maintenance.cjs、scripts/check-docs.mjs 与 tests/scripts/* 测试（新增 backupProject.test.ts），使 docs:check 递归校验 docs/specs/ 与各组件 README 的全部本地链接、锚点、工具清单及教程正文。
+- 更新 push、云端构建与 Release 流程规范：明确 push、云端构建与 Release 前不必运行全量回归，Release 后不必下载产物本地校验，除非当前用户明确要求。
+- 全面审校修订 README.md、CONTRIBUTING.md、AGENTS.md、changelog.md、docs/README.md、docs/specs/*、internal-plugins/*/README.md、resources/*/README.md、src/main/core/lmdb/README.md 与 tests/*/README.md，拆分演示录屏长段落并同步精简 internal-plugins/setting/src/views/UsageGuide/tutorialChapters.ts 与 docs/specs/usage-guide.md；清理根目录残留 .trae-html-share-packages/、.screenshots/ 及 .artifacts/ 过期一次性脚本日志。
+- 同步包含扫码独立窗口自由缩放修复在内的工作区变更，更新 package.json 与 changelog.md 至 1.5.15 并同步至 .local/portable-preview/。
+
+- 验证：corepack pnpm backup 在改动前生成单份最新备份 .backup/project_latest.tar.gz（2039 个文件，65929577 字节，SHA-256 校验通过）。
+- 验证：pnpm typecheck（node 与 web）及 pnpm typecheck:setting 均通过；eslint 针对本次修改脚本、测试与 tutorialChapters.ts 检查 0 错误。
+- 验证：node scripts/run-tests.cjs unit 运行 8 个受影响单测文件共 48 项全部通过（归档 .artifacts/runs/2026-11-29T14-08-30-769Z-unit）。
+- 验证：pnpm test:e2e tests/e2e/local-tutorial.spec.ts --workers=1 通过（1 项 52.2 秒，归档 .artifacts/runs/2026-11-29T14-09-10-957Z-e2e）；已查看 tutorial-presentation.png 与 tutorial-dark.png，第 9 章分段排版与明暗主题正常。
+- 验证：pnpm build、pnpm preview:sync 与 pnpm test:preview:resources 通过（保留 258 个既有配置与插件文件，核验 2145 个程序文件、367 个内置插件文件、11842 个媒体依赖，版本 1.5.15）；已清理本次消费暂存与上轮 update-1795940195875/previous-resources。
+- 验证：pnpm docs:check（47 个文档、312 条本地链接、43 个功能码、16 章/78 步教程，0 错误）与 pnpm maintain / pnpm maintain:check 通过。
+
+## 2026-11-29 · 修复扫码独立窗口无法自由缩放、横向异常自动展宽与初始默认尺寸过大问题
+
+记录：[qr-window-resize-fix](../../docs/history/entries/2026-11-29-03-qr-window-resize-fix.json)；版本：未发布。
+
+- detachedWindowManager.ts 新增 resolveDetachedMinWidth，内置工具默认最小宽度收紧为 360px（呼叫AI 维持 520px，未声明紧凑宽度的第三方插件维持 800px），并在 DetachedWindowInfo 记录 minWidth 防止紧凑标题栏切换时重置。
+- detachedWindowManager.ts 的 setExpendHeight 改为基于 getBounds()/setBounds() 仅调整窗口高度并保留外框宽度，跳过已最大化或全屏窗口，消除 Windows 无边框窗口调用 setContentSize 触发的横向展宽。
+- plugin.json 与 pluginManager.ts 将扫码初始默认尺寸收紧为 420×270；QrScanner.vue 移除 window.resize 重复触发 syncHeight 的循环，改为 height: 100vh 与 .qr-content flex: 1 自适应窗口自由缩放。
+- tests/e2e/tools-expanded.spec.ts 增加扫码独立窗口初始紧凑尺寸（418×269）、解码后宽度不变及 setSize(380, 380) 自由缩窄拉高断言。
+
+- 验证：corepack pnpm typecheck:node 与 corepack pnpm typecheck:web 通过。
+- 验证：node scripts/run-tests.cjs unit tests/main/detachedWindowUpgrade.test.ts tests/main/pluginWindowConfig.test.ts tests/main/windowSizeMemory.test.ts 3 个文件 17 项全部通过（归档 .artifacts/runs/2026-11-29T08-10-48-392Z-unit）。
+- 验证：corepack pnpm test:e2e tests/e2e/tools-expanded.spec.ts 通过（49.0 秒，归档 .artifacts/runs/2026-11-29T08-13-53-072Z-e2e）；已查看 tools-qr-empty.png 与 tools-qr.png，紧凑初始尺寸与 380×380 缩放后正文填充正常、无横向展宽或溢出。
+- 验证：corepack pnpm build:call-ai、corepack pnpm build:tools、electron-vite build 与 corepack pnpm preview:sync 通过；清理上轮回退 update-1795936690179/previous-resources 与本次已消费暂存后，corepack pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体依赖）。
 
 ## 2026-11-29 · 发布 TabDo 1.5.14，优化剪贴板与悬浮中转文本编辑、剪贴板快捷收藏、中转长文本折叠、扫码无图直出及复制后关闭，并调整文字识别结果操作与右键复制
 

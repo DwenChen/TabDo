@@ -1,10 +1,10 @@
 # TabDo 内置工具插件
 
-本插件的稳定标识为 `system`，负责剪贴板、截图取色、识别、文件整理、便签、媒体及系统操作的工具入口。完整功能和图标以 [工具清单](../../docs/tools-catalog.md)及 `public/plugin.json` 为准。
+本插件的稳定标识为 `system`，负责剪贴板、截图取色、识别、文件整理、便签、媒体及系统操作的工具入口。完整功能和图标以 [工具清单](../../docs/specs/tools-catalog.md)及 `public/plugin.json` 为准。
 
 ## 开发入口
 
-新增或修改子组件及相关宿主能力前，阅读 [工具开发规范](../../docs/tools-development.md)。源码页面位于 `src/components/`，共享主题和生命周期由插件入口提供；开发预览与源码 E2E 通过根目录的 `pnpm preview:local` 自动启动工具服务（15178）。
+新增或修改子组件及相关宿主能力前，阅读 [工具开发规范](../../docs/specs/tools-development.md)。源码页面位于 `src/components/`，共享主题和生命周期由插件入口提供；开发预览与源码 E2E 通过根目录的 `pnpm preview:local` 自动启动工具服务（15178）。
 
 新增可见页面同时登记功能清单、Vue 路由、宿主工具视图白名单、首帧尺寸、原生图标和任务栏身份。验证必须经真实 `tabdo.launch` 入口进入。
 
@@ -16,11 +16,11 @@
 
 ## 功能说明与验证
 
-- [文字、公式识别与翻译](../../docs/builtin-providers.md)：提供商配置、资源下载与识别边界。
-- [媒体处理与录屏](../../docs/media-tools.md)：常驻预览、可视裁剪、逐文件容错、输出目录与进程清理。
-- [设置规范](../../docs/settings-development.md)：首次默认值、快捷键及超级面板。
+- [文字、公式识别与翻译](../../docs/specs/builtin-providers.md)：提供商配置、资源下载与识别边界。
+- [媒体处理与录屏](../../docs/specs/media-tools.md)：常驻预览、可视裁剪、逐文件容错、输出目录与进程清理。
+- [设置规范](../../docs/specs/settings-development.md)：首次默认值、快捷键及超级面板。
 - [历史回归](../../tests/regressions/README.md)：工具、文件事务、生命周期和预览验证。
-- [来源与作者](../../docs/third-party.md)：原插件、固定版本和许可文件。
+- [来源与作者](../../docs/specs/third-party.md)：原插件、固定版本和许可文件。
 
 本地文件搜索使用自有 Everything IPC 桥接，退出时只释放桥接，不停止用户的 Everything，也不携带其索引或个人配置。配置自动识别常用实例，旧命名配置仅用于兼容。
 

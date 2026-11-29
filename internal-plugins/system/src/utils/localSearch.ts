@@ -1,4 +1,4 @@
-/** 原 local-search-neo 分类契约与十种默认分类；MIT 来源见 docs/tools-development.md。 */
+/** 原 local-search-neo 分类契约与十种默认分类；MIT 来源见 docs/specs/tools-development.md。 */
 export interface FinderCategory {
   id: string
   label: string

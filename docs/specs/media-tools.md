@@ -10,7 +10,7 @@ TabDo 的媒体界面与交互参考以下三个插件发行包，源码入口�
 | 图片批量处理 | 2.2.5 | `8be61d2e4d8b58092a00cba5143de43e4cf80f4b5e44b4b8c53c17f62e8ab9ed` |
 | 视频批量处理 | 1.2.0 | `768b28c4eb3b83a3e1a044586d3289942eb5d27b77477832fbeaf547474e64fc` |
 
-录屏引擎与 GIF 编码器来自用户补充的 `.asar.unpacked` 目录。录屏校验见 [引擎说明](../resources/recorder/README.md)；`resources/media/gif-win32-x64.node` 的 SHA-256 为 `f5997f862c012a2280d0089133e74229fd5f99c69280cb122d37081a9cd06f1f`。这是来源记录，不把用户提供的闭源文件标为 MIT；原录屏仓库的 LICENSE 仅对应其原始许可范围。
+录屏引擎与 GIF 编码器来自用户补充的 `.asar.unpacked` 目录。录屏校验见 [引擎说明](../../resources/recorder/README.md)；`resources/media/gif-win32-x64.node` 的 SHA-256 为 `f5997f862c012a2280d0089133e74229fd5f99c69280cb122d37081a9cd06f1f`。这是来源记录，不把用户提供的闭源文件标为 MIT；原录屏仓库的 LICENSE 仅对应其原始许可范围。
 
 生产依赖为 Sharp 0.35.5（Apache-2.0）、PDFKit 0.20.2（MIT）、ffmpeg-static 5.3.0。当前 Windows x64 二进制为 FFmpeg 6.1.1，保留 `ffmpeg.exe.LICENSE`、`ffmpeg.exe.README` 及包内 LICENSE/README、发行来源和源码说明，不以 npm JavaScript 包的许可替代二进制许可。资料见 [Sharp](https://sharp.pixelplumbing.com/)、[PDFKit](https://pdfkit.org/docs/images.html)、[ffmpeg-static](https://github.com/eugeneware/ffmpeg-static)。本地交付与正式发行均须携带必需依赖及对应许可，实际验收结果记录在维护历史中。
 

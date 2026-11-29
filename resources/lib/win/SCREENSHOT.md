@@ -14,7 +14,7 @@
 
 工具栏在长截图前提供“文字识别”图标：点击后按当前选区（含已确认标注）编码 PNG，回传带 `ocr` 标记的结果并关闭覆盖层，由宿主直接打开识别子组件；该路径不写入剪贴板，避免额外复制。对应图标复用 `annotation-tools.js` 的 `actions.ocr`，不新增运行时网络资源。
 
-运行时由 `resources/tools-native-worker.cjs` 在独立 Electron Node 进程按次加载本模块。确认、取消或异常后退出进程，宿主等待进程关闭后回传结果，从而回收静态缓存、屏幕帧及线程；预抓帧未使用时两秒后退出。截图保持单会话，重复快捷键不会叠加工作进程。新增子组件必须遵守 [工具开发原则](../../../docs/tools-development.md)。
+运行时由 `resources/tools-native-worker.cjs` 在独立 Electron Node 进程按次加载本模块。确认、取消或异常后退出进程，宿主等待进程关闭后回传结果，从而回收静态缓存、屏幕帧及线程；预抓帧未使用时两秒后退出。截图保持单会话，重复快捷键不会叠加工作进程。新增子组件必须遵守 [工具开发原则](../../../docs/specs/tools-development.md)。
 
 重编译：将 MinGW-w64 g++ 和 objdump 加入 PATH，设置 `TABDO_NODE_HEADERS` 为 Electron 头文件目录（包含 `include/node`），设置 `TABDO_ADDON_HEADERS` 为 node-addon-api 目录，然后运行 `node scripts/build-tools-screenshot.cjs`。编译脚本固定上游提交、应用可审查的补丁，并静态链接 C++ 运行库，不依赖额外 DLL；Node-API 从当前宿主解析以兼容 Electron 的进程名称。可通过 `TABDO_NATIVE_CXX` 指定编译器、`TABDO_SCREENSHOT_SOURCE` 复用对应提交的本地源码。
 

@@ -42,7 +42,7 @@ AI 模型连接由独立配置管理；AI 翻译或识别适配可以作为内�
 
 preload 使用 `tabdo.registerProvider(key, handler)` 注册实现，key 必须与清单一致。handler 返回匹配契约的 Promise。网络请求、模型、Worker 和子进程登记到生命周期；用户确认的计算使用有限任务，并在结束后完整清理。参数和资源只属于当前调用，不依赖页面长期保活。
 
-文档示例位于 [provider-example](examples/provider-example/README.md)；示例返回模拟结果，需要替换实现并补齐资源后才能作为正式插件交付。
+文档示例位于 [provider-example](../examples/provider-example/README.md)；示例返回模拟结果，需要替换实现并补齐资源后才能作为正式插件交付。
 
 ## 消费能力
 

@@ -4,7 +4,7 @@
 
 新录制和新导入素材使用出厂编辑参数。场景、光标、摄像头、字幕和轨道排列不继承上个项目；打开已有项目继续恢复该项目保存的参数。自动添加变焦的开关、字幕引擎路径、自定义壁纸和已保存预设属于应用偏好，继续保留。
 
-出厂模型由 [editorDefaults.ts](../internal-plugins/system/presentation/src/components/video-editor/editorDefaults.ts) 创建，基础校验复用 [projectPersistence.ts](../internal-plugins/system/presentation/src/components/video-editor/projectPersistence.ts)。分类重置使用同一模型，不能调用 `loadEditorPreferences()` 把上个项目的外观当作默认值。重置只影响当前项目和指定分类，一次点击占一步历史；保存后重开应保持重置结果。
+出厂模型由 [editorDefaults.ts](../../internal-plugins/system/presentation/src/components/video-editor/editorDefaults.ts) 创建，基础校验复用 [projectPersistence.ts](../../internal-plugins/system/presentation/src/components/video-editor/projectPersistence.ts)。分类重置使用同一模型，不能调用 `loadEditorPreferences()` 把上个项目的外观当作默认值。重置只影响当前项目和指定分类，一次点击占一步历史；保存后重开应保持重置结果。
 
 ## 可见重置入口
 
@@ -41,4 +41,4 @@
 
 ## 验证
 
-`presentationDefaults` 单测检查默认模型隔离与分类边界；`presentation-defaults` 源码 E2E 使用真实宿主、隔离资料、项目文件与鼠标，检查重开后的整轨拖动、默认值、逐栏重置和撤销重做。相邻按键、音频、裁剪及明暗主题由轨道和检查器专项共同验证。回归入口见 [TX-121](../tests/regressions/README.md#tx-121-演示新项目默认值分类重置与重开拖轨)。
+`presentationDefaults` 单测检查默认模型隔离与分类边界；`presentation-defaults` 源码 E2E 使用真实宿主、隔离资料、项目文件与鼠标，检查重开后的整轨拖动、默认值、逐栏重置和撤销重做。相邻按键、音频、裁剪及明暗主题由轨道和检查器专项共同验证。回归入口见 [TX-121](../../tests/regressions/README.md#tx-121-演示新项目默认值分类重置与重开拖轨)。

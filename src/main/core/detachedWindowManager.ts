@@ -26,11 +26,27 @@ import { placeWindowForOpen } from '../utils/windowPlacement'
 import { writeRememberedWindowSize } from './windowSizeMemory'
 
 export const DETACHED_TITLEBAR_HEIGHT = STANDARD_DETACHED_WINDOW_TITLEBAR_HEIGHT
+const TOOL_MIN_WINDOW_WIDTH = 360
 const MIN_WINDOW_WIDTH = 400
 const CALL_AI_MIN_WINDOW_WIDTH = 520
 const MIN_WINDOW_HEIGHT = 300
 const MIN_VIEW_HEIGHT = MIN_WINDOW_HEIGHT - DETACHED_TITLEBAR_HEIGHT
 const MAC_TRAFFIC_LIGHT_X = 15
+
+/**
+ * 解析独立窗口允许的最小宽度，既保护常规插件布局，也允许紧凑工具自由缩窄。
+ * @param toolFeatureCode 内置工具功能码。
+ * @param initialWidth 声明或期望的初始窗口宽度。
+ * @returns 独立窗口最小宽度（像素）。
+ */
+function resolveDetachedMinWidth(toolFeatureCode?: string, initialWidth?: number): number {
+  if (toolFeatureCode === 'call-ai') return CALL_AI_MIN_WINDOW_WIDTH
+  if (toolFeatureCode) return TOOL_MIN_WINDOW_WIDTH
+  if (typeof initialWidth === 'number' && initialWidth > 0 && initialWidth < WINDOW_WIDTH) {
+    return Math.max(TOOL_MIN_WINDOW_WIDTH, Math.round(initialWidth))
+  }
+  return WINDOW_WIDTH
+}
 
 /**
  * 分离窗口信息
@@ -42,6 +58,7 @@ interface DetachedWindowInfo {
   pluginName: string
   pluginLogo?: string
   toolFeatureCode?: string
+  minWidth?: number
   toggleDevTools?: (
     webContents: Electron.WebContents,
     pluginPath: string
@@ -128,7 +145,8 @@ class DetachedWindowManager {
         info.window.setWindowButtonPosition(this.resolveTrafficLightPosition(titlebarHeight))
       }
       info.window.setMinimumSize(
-        info.toolFeatureCode === 'call-ai' ? CALL_AI_MIN_WINDOW_WIDTH : WINDOW_WIDTH,
+        info.minWidth ??
+          (info.toolFeatureCode === 'call-ai' ? CALL_AI_MIN_WINDOW_WIDTH : WINDOW_WIDTH),
         titlebarHeight
       )
       info.window.setContentSize(windowBounds.width, viewBounds.height + titlebarHeight)
@@ -284,8 +302,8 @@ class DetachedWindowManager {
       // 创建窗口（macOS 和 Windows 都使用无边框，macOS 保留交通灯）
       const isMac = process.platform === 'darwin'
       const isWindows = process.platform === 'win32'
-      const isCallAi = options.toolFeatureCode === 'call-ai'
       const resizable = options.resizable !== false
+      const minWidth = resolveDetachedMinWidth(options.toolFeatureCode, options.width)
       // 不可调整的窗口不写入用户尺寸，避免下一次打开继承本次自动尺寸。
       const rememberSize = resizable && options.rememberSize !== false
       const toolIcon = isToolsPluginPath(pluginPath) ? getToolsWindowIcon(options.toolFeatureCode) : undefined
@@ -312,7 +330,7 @@ class DetachedWindowManager {
         }),
         resizable: resizable,
         maximizable: resizable,
-        minWidth: isCallAi ? CALL_AI_MIN_WINDOW_WIDTH : WINDOW_WIDTH,
+        minWidth,
         minHeight: titlebarHeight,
         hasShadow: true, // 启用窗口阴影（可调整为 false 来移除阴影）
         webPreferences: {
@@ -544,6 +562,7 @@ class DetachedWindowManager {
         pluginName,
         pluginLogo,
         toolFeatureCode: options.toolFeatureCode,
+        minWidth,
         keepsHiddenSession,
         toggleDevTools: options.toggleDevTools,
         isAlwaysOnTop: false,
@@ -1141,21 +1160,29 @@ class DetachedWindowManager {
     if (this.restoredSizeViews.has(webContentsId)) return
     for (const info of this.detachedWindowMap.values()) {
       if (info.view.webContents.id === webContentsId) {
-        if (info.window.isDestroyed()) return
+        if (info.window.isDestroyed() || info.window.isMaximized() || info.window.isFullScreen())
+          return
 
-        const bounds = info.window.getContentBounds()
+        const winBounds = info.window.getBounds()
         const titlebarHeight = this.getTitlebarHeight()
         const newWindowHeight = height + titlebarHeight
 
-        // 调整窗口大小
-        info.window.setContentSize(bounds.width, newWindowHeight)
+        // 仅更新高度并保留当前外框宽度，避免 Windows 无边框窗口调用 setContentSize 时触发横向展宽。
+        if (winBounds.height !== newWindowHeight) {
+          info.window.setBounds({
+            x: winBounds.x,
+            y: winBounds.y,
+            width: winBounds.width,
+            height: newWindowHeight
+          })
+        }
 
-        // 调整插件视图大小
+        const contentBounds = info.window.getContentBounds()
         info.view.setBounds({
           x: 0,
           y: titlebarHeight,
-          width: bounds.width,
-          height: height
+          width: contentBounds.width,
+          height: Math.max(0, contentBounds.height - titlebarHeight)
         })
 
         console.log('[DetachedWindow] 设置分离窗口插件高度:', height)

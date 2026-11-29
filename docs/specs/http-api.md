@@ -247,7 +247,7 @@ Content-Type: application/json
   "pluginName": "demo-plugin",
   "code": "open-files",
   "type": "files",
-  "payload": ["/Users/me/Desktop/a.txt", "/Users/me/Desktop/images"]
+  "payload": ["C:\\Users\\me\\Desktop\\a.txt", "C:\\Users\\me\\Desktop\\images"]
 }
 ```
 

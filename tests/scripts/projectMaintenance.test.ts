@@ -42,7 +42,7 @@ function fixture(): void {
       tests: ['tests/main/a.test.ts']
     })
   )
-  fs.writeFileSync(path.join(root, 'docs/history/bugs.json'), '[]')
+  fs.writeFileSync(path.join(root, 'docs/BUGS.json'), '[]')
   fs.writeFileSync(
     path.join(root, 'tests/regressions/suites.json'),
     JSON.stringify({ fixture: { unit: ['tests/main/a.test.ts'], e2e: [] } })
@@ -80,6 +80,7 @@ describe('automatic repository maintenance', () => {
       encoding: 'utf8'
     })
     expect(tracked).toContain('docs/generated/PROJECT_INDEX.md')
+    expect(tracked).toContain('docs/CHANGES.json')
     fs.mkdirSync(path.join(root, '.local'))
     fs.writeFileSync(path.join(root, '.local/private.json'), 'private profile')
     execFileSync('git', ['add', '--', '.local/private.json'], { cwd: root })
@@ -105,10 +106,34 @@ describe('automatic repository maintenance', () => {
     expect(() => workspacePath(root, path.dirname(root))).toThrow('Unsafe')
     expect(() => workspacePath(root, root)).toThrow('Unsafe')
   })
-  it('regenerates complete test indexes and detects stale or missing test references', () => {
+  it('regenerates complete test indexes, CHANGES.json and validates BUGS.json status enum', () => {
     fixture()
-    expect(prepare(root)).toHaveLength(3)
+    expect(prepare(root)).toHaveLength(4)
     expect(prepare(root, true)).toEqual([])
+    const changes = JSON.parse(fs.readFileSync(path.join(root, 'docs/CHANGES.json'), 'utf8'))
+    expect(changes).toHaveLength(1)
+    expect(changes[0]).toMatchObject({
+      id: 'task',
+      date: '2026-10-18',
+      summary: 'fixture',
+      pending: []
+    })
+    fs.writeFileSync(
+      path.join(root, 'docs/BUGS.json'),
+      JSON.stringify([
+        {
+          id: 'BUG-1',
+          title: 'bad',
+          status: 'invalid',
+          cause: '',
+          fix: '',
+          cases: [],
+          coverage: ''
+        }
+      ])
+    )
+    expect(() => prepare(root, true)).toThrow('Invalid bug entry')
+    fs.writeFileSync(path.join(root, 'docs/BUGS.json'), '[]')
     fs.writeFileSync(path.join(root, 'tests/main/new.test.ts'), 'new fixture')
     expect(() => prepare(root, true)).toThrow('stale')
     prepare(root)

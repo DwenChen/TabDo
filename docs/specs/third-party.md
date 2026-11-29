@@ -1,6 +1,6 @@
 # 第三方来源与致谢
 
-TabDo 由 DwenChen 独立维护，源自 ZTools 及其社区插件生态。独立仓库和版本编号不改变原始作品的版权、署名与许可范围。项目级 [MIT 许可证](../LICENSE)保留原作者版权，第三方组件继续适用各自许可。
+TabDo 由 DwenChen 独立维护，源自 ZTools 及其社区插件生态。独立仓库和版本编号不改变原始作品的版权、署名与许可范围。项目级 [MIT 许可证](../../LICENSE)保留原作者版权，第三方组件继续适用各自许可。
 
 ## 原项目与开发基础
 
@@ -14,9 +14,9 @@ TabDo 由 DwenChen 独立维护，源自 ZTools 及其社区插件生态。独�
 
 ## 演示录屏来源
 
-[Recordly](https://github.com/webadderallorg/Recordly/tree/109ca3a13c362e969d9add25d1f93406c36dba2a)（webadderall，源自 Siddharth Vaddem 的 OpenScreen），固定提交 `109ca3a13c362e969d9add25d1f93406c36dba2a`，1.4.0。2026-10-27 移植编辑、捕获、光标与项目能力，并改为中文和 TabDo 会话、主题、快捷键。完整 AGPLv3、依赖声明与修改范围见 [组件说明](../internal-plugins/system/presentation/README.md)。来源与许可告知集中在应用“设置 → 关于”，不使用上游名称作为产品名。组合分发须同时满足 AGPLv3，不以项目原 MIT 说明覆盖上游许可。
+[Recordly](https://github.com/webadderallorg/Recordly/tree/109ca3a13c362e969d9add25d1f93406c36dba2a)（webadderall，源自 Siddharth Vaddem 的 OpenScreen），固定提交 `109ca3a13c362e969d9add25d1f93406c36dba2a`，1.4.0。2026-10-27 移植编辑、捕获、光标与项目能力，并改为中文和 TabDo 会话、主题、快捷键。完整 AGPLv3、依赖声明与修改范围见 [组件说明](../../internal-plugins/system/presentation/README.md)。来源与许可告知集中在应用“设置 → 关于”，不使用上游名称作为产品名。组合分发须同时满足 AGPLv3，不以项目原 MIT 说明覆盖上游许可。
 
-DM Sans 字体保留 SIL Open Font License 1.1，源码中的原始OFL与程序随附的 [LICENSE.DMSans.txt](../internal-plugins/system/public/LICENSE.DMSans.txt)一致；随包第三方声明使用对应本地许可路径。
+DM Sans 字体保留 SIL Open Font License 1.1，源码中的原始OFL与程序随附的 [LICENSE.DMSans.txt](../../internal-plugins/system/public/LICENSE.DMSans.txt)一致；随包第三方声明使用对应本地许可路径。
 
 ## 插件作者与适配来源
 
@@ -45,10 +45,10 @@ DM Sans 字体保留 SIL Open Font License 1.1，源码中的原始OFL与程序�
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
 | 剪贴板                                     | `internal-plugins/system/LICENSE.clipboard`                                                              |
 | 重命名、文件搜索、二维码解码、图标与高亮库 | `internal-plugins/system/public/LICENSE.*`、`internal-plugins/system/public/vendor/LICENSE.*`            |
-| 悬浮窗口                                   | [来源说明](../resources/tools-floating-ui.md)、`resources/LICENSE.floating-ui`                           |
-| 翻译与识别适配                             | [来源说明](../resources/providers/README.md)、`resources/providers/LICENSE`                              |
-| 录屏引擎                                   | [来源与参数](../resources/recorder/README.md)、`resources/recorder/LICENSE`                              |
-| 截图原生组件                               | [构建与来源](../resources/lib/win/SCREENSHOT.md)、`resources/lib/win/LICENSE.screenshot`                 |
+| 悬浮窗口                                   | [来源说明](../../resources/tools-floating-ui.md)、`resources/LICENSE.floating-ui`                           |
+| 翻译与识别适配                             | [来源说明](../../resources/providers/README.md)、`resources/providers/LICENSE`                              |
+| 录屏引擎                                   | [来源与参数](../../resources/recorder/README.md)、`resources/recorder/LICENSE`                              |
+| 截图原生组件                               | [构建与来源](../../resources/lib/win/SCREENSHOT.md)、`resources/lib/win/LICENSE.screenshot`                 |
 | Lucide 图标                                | [图标清单](tools-catalog.md)、`public/icons/sources.json` 与 `public/LICENSE.lucide`（相对工具插件目录） |
 
 Electron、Vue、TypeScript、LMDB、Sharp、PDFKit、FFmpeg、jsQR、KaTeX、Lucide 及其他依赖共同构成本项目的技术基础。依赖版本以锁文件为准；分发时保留生产依赖的完整许可。FFmpeg 可执行文件的许可与其 npm 包许可分别记录，不能相互替代。下载的模型及原生资源按各自说明使用和校验。

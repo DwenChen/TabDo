@@ -1,6 +1,6 @@
 # 内置录屏引擎
 
-原始适配参考 [ZToolsCenter screen-recorder](https://github.com/ZToolsCenter/ZTools-plugins/tree/af6dc6df9bae6dc61022dabeb3a1d0c54e6de8f2/plugins/screen-recorder) 2.0.1，原仓库 LICENSE 保留。当前 x64 引擎来自录频助手 2.1.0 及其 `.asar.unpacked`，此来源记录不把提供文件自动归为 MIT。未引入 React/MUI 前端或另一套输入钩子。完整来源见 [媒体工具说明](../../docs/media-tools.md)。
+原始适配参考 [ZToolsCenter screen-recorder](https://github.com/ZToolsCenter/ZTools-plugins/tree/af6dc6df9bae6dc61022dabeb3a1d0c54e6de8f2/plugins/screen-recorder) 2.0.1，原仓库 LICENSE 保留。当前 x64 引擎来自录频助手 2.1.0 及其 `.asar.unpacked`，此来源记录不把提供文件自动归为 MIT。未引入 React/MUI 前端或另一套输入钩子。完整来源见 [媒体工具说明](../../docs/specs/media-tools.md)。
 
 - `capture-x64.exe` SHA-256：`21d3b0b96c589a7e44aea94df51d4d8ff0a5da56484f3fd0aeaaacd5f48df73f`。
 - `addon-x64.node` SHA-256：`e0b6efc6c8b71eb99eb41ed29689292811f92f720ff865822e48bf57fcf8fd30`。

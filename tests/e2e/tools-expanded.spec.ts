@@ -97,11 +97,13 @@ test('expanded tools classify image files, rename safely, scan QR and own floati
           .default.focusPluginView()
       })
       await expect
-        .poll(() =>
-          app
-            .context()
-            .pages()
-            .some((page) => !page.isClosed() && page.url().startsWith('http://127.0.0.1:15178'))
+        .poll(
+          () =>
+            app
+              .context()
+              .pages()
+              .some((page) => !page.isClosed() && page.url().startsWith('http://127.0.0.1:15178')),
+          { timeout: 15_000 }
         )
         .toBe(true)
       return app
@@ -157,6 +159,23 @@ test('expanded tools classify image files, rename safely, scan QR and own floati
         tools.evaluate(() => document.querySelector('.qr-page')!.clientHeight <= innerHeight)
       )
       .toBe(true)
+    // 先分离为独立窗口，验证扫码初始默认尺寸紧凑（420×270）、无横向自动展宽，且支持自由缩窄与拉高。
+    await app.evaluate(async ({ app }) => {
+      const pm = process.mainModule!.require(
+        app.getAppPath() + '/src/main/managers/pluginManager.ts'
+      ).default
+      await pm.detachCurrentPlugin()
+    })
+    await expect
+      .poll(() => tools.evaluate(() => innerWidth), {
+        timeout: 10_000
+      })
+      .toBeLessThanOrEqual(430)
+    const initialSize = await tools.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+    expect(initialSize.width).toBeGreaterThanOrEqual(400)
+    expect(initialSize.width).toBeLessThanOrEqual(430)
+    expect(initialSize.height).toBeGreaterThanOrEqual(240)
+    expect(initialSize.height).toBeLessThanOrEqual(290)
     await capture(tools, 'tools-qr-empty.png')
     const image = await tools.evaluate((matrix) => {
       const scale = 8,
@@ -180,13 +199,33 @@ test('expanded tools classify image files, rename safely, scan QR and own floati
     await expect(tools.locator('.qr-source')).toHaveCount(0)
     await expect(tools.locator('.qr-image')).toHaveCount(0)
     const qrGeometry = await tools.evaluate(() => ({
+      width: innerWidth,
       overflow: document.documentElement.scrollWidth > innerWidth,
       fitsHeight: document.querySelector('.qr-page')!.clientHeight <= innerHeight
     }))
     expect(qrGeometry).toEqual({
+      width: initialSize.width,
       overflow: false,
       fitsHeight: true
     })
+    // 验证独立窗口可自由缩窄和拉高，且正文区域随窗口尺寸联动。
+    await app.evaluate(({ BrowserWindow }) => {
+      const qrWin = BrowserWindow.getAllWindows().find((win) => win.getTitle().includes('扫码'))
+      if (!qrWin) throw new Error('QR detached window not found')
+      qrWin.setSize(380, 380)
+    })
+    await expect.poll(() => tools.evaluate(() => innerWidth)).toBeLessThanOrEqual(385)
+    const resizedState = await tools.evaluate(() => ({
+      width: innerWidth,
+      height: innerHeight,
+      contentHeight: document.querySelector('.qr-content')!.getBoundingClientRect().height,
+      overflow: document.documentElement.scrollWidth > innerWidth
+    }))
+    expect(resizedState.width).toBeGreaterThanOrEqual(360)
+    expect(resizedState.width).toBeLessThanOrEqual(385)
+    expect(resizedState.height).toBeGreaterThanOrEqual(300)
+    expect(resizedState.contentHeight).toBeGreaterThanOrEqual(220)
+    expect(resizedState.overflow).toBe(false)
     await app.evaluate(({ shell }) => {
       ;(globalThis as any).__toolLinks = []
       shell.openExternal = async (url) => {

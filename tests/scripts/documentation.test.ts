@@ -22,10 +22,10 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'tabdo-docs-check-'))
   write(
     'README.md',
-    '# 示例\n\n[教程](docs/usage-guide.md#start)\n[重复标题](#重复-1)\n\n## 重复\n\n## 重复\n'
+    '# 示例\n\n[教程](docs/specs/usage-guide.md#start)\n[重复标题](#重复-1)\n\n## 重复\n\n## 重复\n'
   )
   write(
-    'docs/tools-catalog.md',
+    'docs/specs/tools-catalog.md',
     '# 清单\n\n共 1 个功能码、1 个分类、1 个普通文字指令。\n\n| 分类 | 中文名称 | 功能码 | 图标 |\n| --- | --- | --- | --- |\n| 示例 | 示例 | `demo` | demo |\n'
   )
   write(
@@ -39,7 +39,7 @@ beforeEach(() => {
     "export const tutorialChapters = [{id:'start',title:'开始',intro:'阅读说明',steps:['先复制内容','再按 Ctrl+C'],tips:['重新复制']} ]"
   )
   write(
-    'docs/usage-guide.md',
+    'docs/specs/usage-guide.md',
     '# 教程\n\n<a id="start"></a>\n\n## 开始\n\n阅读说明\n\n1. 先复制内容\n2. 再按 `Ctrl+C`\n\n重新复制\n'
   )
 })
@@ -61,35 +61,37 @@ describe('documentation release gate', () => {
   })
 
   it('rejects broken local links and missing anchors', () => {
-    write('README.md', '[缺失文件](docs/missing.md)\n[缺失锚点](docs/usage-guide.md#missing)')
+    write('README.md', '[缺失文件](docs/missing.md)\n[缺失锚点](docs/specs/usage-guide.md#missing)')
+    write('docs/specs/broken.md', '[失效规范链接](./missing-spec.md)')
     expect(checkDocumentation(root).errors).toEqual(
       expect.arrayContaining([
         expect.stringContaining('本地目标不存在'),
-        expect.stringContaining('锚点不存在')
+        expect.stringContaining('锚点不存在'),
+        expect.stringContaining('docs/specs/broken.md: 本地目标不存在')
       ])
     )
   })
 
   it('rejects a catalog table that hides a changed feature identity or group', () => {
-    const file = path.join(root, 'docs/tools-catalog.md')
+    const file = path.join(root, 'docs/specs/tools-catalog.md')
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('`demo`', '`old-demo`'))
     expect(checkDocumentation(root).errors).toContain(
-      'docs/tools-catalog.md: 功能码表或分类与plugin.json不一致'
+      'docs/specs/tools-catalog.md: 功能码表或分类与plugin.json不一致'
     )
   })
 
   it('rejects outdated catalog statistics', () => {
-    const file = path.join(root, 'docs/tools-catalog.md')
+    const file = path.join(root, 'docs/specs/tools-catalog.md')
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('共 1 个功能码', '共 2 个功能码'))
     expect(checkDocumentation(root).errors).toContain(
-      'docs/tools-catalog.md: 统计与plugin.json不一致'
+      'docs/specs/tools-catalog.md: 统计与plugin.json不一致'
     )
   })
 
   it('rejects stale tutorial text without requiring removed artwork', () => {
-    write('docs/usage-guide.md', '<a id="start"></a>\n\n# 开始\n\n旧版教程')
+    write('docs/specs/usage-guide.md', '<a id="start"></a>\n\n# 开始\n\n旧版教程')
     expect(checkDocumentation(root).errors).toEqual([
-      'docs/usage-guide.md: start 与应用内教程不一致'
+      'docs/specs/usage-guide.md: start 与应用内教程不一致'
     ])
   })
 })

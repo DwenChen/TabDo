@@ -1,1218 +1,1262 @@
 [
   {
+    "id": "BUG-QR-WINDOW-RESIZE",
+    "title": "扫码独立窗口无法自由缩窄拉高，调节高度时触发横向自动展宽且初始尺寸过大",
+    "status": "verified",
+    "cause": "内置工具默认独立最小宽度沿用 800px，且 QrScanner.vue 监听 window.resize 配合 setExpendHeight 的 setContentSize 调用导致 Windows 无边框窗口横向展宽循环。",
+    "fix": "detachedWindowManager.ts 新增 resolveDetachedMinWidth（内置工具默认 360px、呼叫AI 520px）并以 getBounds()/setBounds() 仅调整高度；plugin.json 与 pluginManager.ts 将扫码默认尺寸收紧为 420×270；QrScanner.vue 移除 resize 循环触发并改用弹性布局自适应。",
+    "cases": [
+      "tests/e2e/tools-expanded.spec.ts",
+      "tests/main/detachedWindowUpgrade.test.ts",
+      "tests/main/pluginWindowConfig.test.ts",
+      "tests/main/windowSizeMemory.test.ts"
+    ],
+    "coverage": "已通过 3 个窗口单测文件（17 项）与 tools-expanded 源码 E2E（验证 420×270 初始尺寸、解码不展宽与 380×380 自由缩放）；正常交互桌面拖动边缘手感保留人工验收。"
+  },
+  {
     "id": "BUG-PLUGIN-TITLEBAR-EXTRA-ACTIONS",
     "title": "插件标题栏比内置子组件多出三点菜单与插件设置按钮",
-    "status": "已修复；plugin-host-regressions 源码 E2E 通过",
+    "status": "verified",
     "cause": "宿主标题栏按插件类型分支绘制：主窗口的第三方插件多出一个“插件操作”三点菜单，独立窗口的第三方插件多出一个“插件设置”齿轮；内置子组件与剪贴板窗口没有这些入口，导致开启临时常驻后插件窗口右上角的元素与内置样式不一致。",
     "fix": "主窗口插件标题栏移除三点菜单及其原生菜单逻辑，独立窗口标题栏移除设置齿轮，右上角统一为临时常驻、置顶与最小化/最大化/关闭；分离、结束运行和搜索栏推送改由标题栏双击、Ctrl+D/Ctrl+Q 与设置页插件详情提供，同时移除只服务该菜单的 show-plugin-menu IPC 和未再使用的组合式函数。",
     "cases": [
       "TX-184"
     ],
-    "coverage": "plugin-host-regressions 源码 E2E 在第三方宿主夹具上断言主窗口没有“插件操作”、独立窗口没有“插件设置”，并截图核对独立标题栏只含置顶、开发者工具（源码预览）与窗口控制；内置剪贴板独立窗口截图继续核对临时常驻在置顶左侧。真实第三方插件的最终观感保留人工验收。"
+    "coverage": "已修复；plugin-host-regressions 源码 E2E 通过。plugin-host-regressions 源码 E2E 在第三方宿主夹具上断言主窗口没有“插件操作”、独立窗口没有“插件设置”，并截图核对独立标题栏只含置顶、开发者工具（源码预览）与窗口控制；内置剪贴板独立窗口截图继续核对临时常驻在置顶左侧。真实第三方插件的最终观感保留人工验收。"
   },
   {
     "id": "BUG-INTERCONNECT-LARGE-FILE-ABORT",
     "title": "大文件传输进行到一段时间后被判定失败，提示等待接收方连接超时",
-    "status": "已修复；大文件时长与真实防火墙放行待人工验收",
+    "status": "fixed",
     "cause": "发送载荷时启动的 60 秒等待计时器只在任务结束或失败时清理，接收方连入载荷端口后没有取消。1.2GB 等大文件的传输时间远超 60 秒，计时器到期直接把仍在进行的任务判为“等待接收方连接超时”，并关闭载荷连接。",
     "fix": "接收方连入载荷端口时同时清除连接等待计时器，该计时只覆盖“等待接收方连接”阶段；载荷连接中途断开时发送端立即记为失败并回收读流，不再长期停在进行中。",
     "cases": [
       "TX-183"
     ],
-    "coverage": "interconnect 源码 E2E 覆盖发送链路的 share.request 与载荷下载，但不会持续 60 秒以上；本项需在免安装预览中用 1.2GB 级别文件实测，确认超过 60 秒仍持续传输且不再出现防火墙超时提示。"
+    "coverage": "已修复；大文件时长与真实防火墙放行待人工验收。interconnect 源码 E2E 覆盖发送链路的 share.request 与载荷下载，但不会持续 60 秒以上；本项需在免安装预览中用 1.2GB 级别文件实测，确认超过 60 秒仍持续传输且不再出现防火墙超时提示。"
   },
   {
     "id": "BUG-INTERCONNECT-TRUNCATED-RECEIVE-DONE",
     "title": "接收端在载荷连接中断后仍显示已完成，落点文件不完整",
-    "status": "已修复；interconnect 源码 E2E 通过",
+    "status": "verified",
     "cause": "接收载荷时把 TLS 的 end 事件直接当作完成，没有核对已接收字节是否达到对端声明的 payloadSize；发送端异常关闭后接收端仍执行落盘改名，截断文件被当作已完成，进度面板与其他任务一起显示“全部完成”。",
     "fix": "结束载荷接收时统一按声明长度判定：已接收字节不足时记为失败并删除 .part 临时文件，只有达到声明长度才改名落盘；对端未声明长度时仍按连接结束完成。失败原因写入任务并在面板显示。",
     "cases": [
       "TX-183"
     ],
-    "coverage": "interconnect 源码 E2E 新增截断场景：对端声明 4096 字节却只发送 18 字节后关闭，断言接收任务为失败、落点文件与 .part 均不存在，并截图核对面板显示“失败”而不是“已完成”。"
+    "coverage": "已修复；interconnect 源码 E2E 通过。interconnect 源码 E2E 新增截断场景：对端声明 4096 字节却只发送 18 字节后关闭，断言接收任务为失败、落点文件与 .part 均不存在，并截图核对面板显示“失败”而不是“已完成”。"
   },
   {
     "id": "BUG-MAIN-UNCAUGHT-ETIMEDOUT",
     "title": "互联连接不可达设备时主进程偶发未捕获 connect ETIMEDOUT 错误弹窗",
-    "status": "已修复；错误弹窗场景待人工验收",
+    "status": "fixed",
     "cause": "主动连接设备的握手等待有 8 秒独立超时，超时判定后立即移除套接字的 error 监听，但系统 connect 超时（Windows 通常约 21 秒）晚于该判定，ETIMEDOUT 到达时没有订阅者，升级为主进程未捕获异常并弹出“A JavaScript error occurred in the main process”。",
     "fix": "连接阶段为套接字安装常驻 error 监听并在握手完成后停止日志输出，保证晚到的 ETIMEDOUT、ECONNRESET 不会成为未捕获异常；connect 与 TLS 握手超时时主动销毁套接字，避免半开连接继续残留。",
     "cases": [
       "TX-183"
     ],
-    "coverage": "interconnectLink 单测覆盖握手、信任不一致拒绝与协议包收发；源码 E2E 覆盖真实 TLS 建链与断链。系统 connect 超时晚到分支无法在测试中稳定复现，需在免安装预览中保留一台离线但曾发现过的设备，观察不再弹出主进程异常对话框。"
+    "coverage": "已修复；错误弹窗场景待人工验收。interconnectLink 单测覆盖握手、信任不一致拒绝与协议包收发；源码 E2E 覆盖真实 TLS 建链与断链。系统 connect 超时晚到分支无法在测试中稳定复现，需在免安装预览中保留一台离线但曾发现过的设备，观察不再弹出主进程异常对话框。"
   },
   {
     "id": "BUG-INTERCONNECT-STALE-DEVICE-UNPAIR",
     "title": "已配对但离线或已失效的互联设备无法取消配对并删除条目",
-    "status": "已修复；interconnect 源码 E2E 通过，真实升级残留与手机端状态待人工验收",
+    "status": "verified",
     "cause": "取消配对与请求配对共用 pairDevice，入口先要求在本次运行中发现过该设备的记录；重启后只从持久化信任恢复的离线条目没有设备记录，直接返回“设备不存在”，按钮虽可点击但无法移除。即使设备记录存在，撤销信任后本次发现过的离线记录仍留在设备表，用户仍会看到无法删除的条目。",
     "fix": "取消配对不再要求设备记录：只有持久化信任的条目直接撤销信任并刷新界面；存在记录时清除待配对状态、向仍存活的链路发送取消包，并在离线时同时移除本次运行记录。请求配对仍要求设备记录与可用链路。",
     "cases": [
       "TX-182"
     ],
-    "coverage": "interconnect 源码 E2E 断开第二台设备后删除本次运行记录，模拟重启后仅恢复信任的升级残留条目，断言取消配对后设备行和设备状态同时清空；再断开第一台设备，断言本次发现后断开的记录也在取消配对时移除。真实安装版升级遗留记录、手机端仍保留配对的提示行为和多台同名设备需人工验收。"
+    "coverage": "已修复；interconnect 源码 E2E 通过，真实升级残留与手机端状态待人工验收。interconnect 源码 E2E 断开第二台设备后删除本次运行记录，模拟重启后仅恢复信任的升级残留条目，断言取消配对后设备行和设备状态同时清空；再断开第一台设备，断言本次发现后断开的记录也在取消配对时移除。真实安装版升级遗留记录、手机端仍保留配对的提示行为和多台同名设备需人工验收。"
   },
   {
     "id": "BUG-UPDATE-DELETES-DATA-IN-INSTALL-DIR",
     "title": "数据目录迁移到程序安装目录内后，更新下载安装报错并删除该目录",
-    "status": "已修复；迁移与更新器单测通过，真实安装版更新待人工验收",
+    "status": "verified",
     "cause": "NSIS 覆盖安装在写入新版本前会把整个程序安装目录改名后递归删除。迁移校验只拒绝源目标相同、相互嵌套、符号链接和非空目标，没有排除程序安装目录；用户把数据与缓存目录迁移到安装目录内的子文件夹后，更新会连同资料一起删除，重启时位置记录指向不存在的路径并提示恢复原目录。",
     "fix": "新增安装目录判定：迁移预检和离线工作进程都拒绝位于程序安装目录内的目标；更新下载与安装入口在调用安装器前检查当前数据根，位于安装目录内时直接返回明确提示，要求先迁移到安装目录之外，避免安装程序删除资料。",
     "cases": [
       "TX-181"
     ],
-    "coverage": "dataLocation 单测覆盖安装目录内目标在预检和离线迁移阶段均被拒绝，源资料、位置记录和目标保持不变，安装目录外目标正常迁移；electronUpdater 单测覆盖数据根位于安装目录内时阻止下载与已下载安装且不调用 quitAndInstall，安装目录外正常安装，以及同名前缀的兄弟目录不会被误判。真实安装版在更新窗口中的提示与迁移后重试仍需人工验收。"
+    "coverage": "已修复；迁移与更新器单测通过，真实安装版更新待人工验收。dataLocation 单测覆盖安装目录内目标在预检和离线迁移阶段均被拒绝，源资料、位置记录和目标保持不变，安装目录外目标正常迁移；electronUpdater 单测覆盖数据根位于安装目录内时阻止下载与已下载安装且不调用 quitAndInstall，安装目录外正常安装，以及同名前缀的兄弟目录不会被误判。真实安装版在更新窗口中的提示与迁移后重试仍需人工验收。"
   },
   {
     "id": "BUG-INTERCONNECT-ANDROID-LINK-FLAP",
     "title": "与 Android KDE Connect 配对后设备在线状态反复跳变",
-    "status": "已修复；interconnect 源码 E2E 与单测通过，真实 Android 设备待验收",
+    "status": "verified",
     "cause": "服务每 20 秒广播一次发现包，Android KDE Connect 收到广播后会新建 TCP 链路并用新链路替换旧链路（关闭旧 socket），且不检查是否已经连接。服务原按设备 ID 字典序保留旧链路，可能把对端刚建立的可用链路关闭；即使保留新链路，也先关闭旧链路再接管新链路，旧链路的 closed 回调会清空记录并向界面推送离线状态。并发外连失败时还会无条件清空设备记录，可能抹掉对端刚连入的可用链路。两台 TabDo 使用同一保留规则且已有链路时不再发起连接，因此表现稳定。",
     "fix": "链路层改为与 KDE Connect 一致的新链路优先生效：任何完成握手的链路直接替换旧链路；先让新链路接管记录与回调，再关闭旧链路，旧链路的 closed 回调不会清空新链路或推送离线状态。外连失败时只在设备确实没有可用链路时清理记录。",
     "cases": [
       "TX-180"
     ],
-    "coverage": "interconnect 源码 E2E 在已配对后由同一对端再建立一条真实 TLS 链路，断言旧链路被关闭、新链路保持在线，并订阅服务状态推送确认替换期间未出现 reachable=false，随后用新链路完成剪贴板同步；interconnect 3 个单测文件 16 项通过，归档 .artifacts/runs/2026-11-24T09-00-35-988Z-unit 与 .artifacts/runs/2026-11-24T09-00-38-274Z-e2e。并发外连失败时保留可用链路的分支未单独自动化，真实 Android 手机、20 秒广播周期、多网卡与厂商网络策略仍需人工验收。"
+    "coverage": "已修复；interconnect 源码 E2E 与单测通过，真实 Android 设备待验收。interconnect 源码 E2E 在已配对后由同一对端再建立一条真实 TLS 链路，断言旧链路被关闭、新链路保持在线，并订阅服务状态推送确认替换期间未出现 reachable=false，随后用新链路完成剪贴板同步；interconnect 3 个单测文件 16 项通过，归档 .artifacts/runs/2026-11-24T09-00-35-988Z-unit 与 .artifacts/runs/2026-11-24T09-00-38-274Z-e2e。并发外连失败时保留可用链路的分支未单独自动化，真实 Android 手机、20 秒广播周期、多网卡与厂商网络策略仍需人工验收。"
   },
   {
     "id": "BUG-ERASER-WATERMARK",
     "title": "图片标记的橡皮擦擦除后留下浅色水印与虚线残影",
-    "status": "已修复；源码图片标记 E2E 通过",
+    "status": "verified",
     "cause": "橡皮擦在底图画布上用裁剪加恢复原图实现，裁剪边缘的抗锯齿会让像素保留部分旧标记并降低画布不透明度；逐点圆形插值间距等于半径，圆与圆交界形成扇贝缺口，留下周期性虚线残影；擦除半径也只勉强覆盖荧光笔的四倍线宽。",
     "fix": "在独立透明标记层上用 destination-out 擦除，再整体合成回原图；擦除路径改为加宽圆头折线，半径取笔触两倍再加两像素余量，避免裁剪半透明边界与圆形插值缺口。",
     "cases": [
       "TX-169"
     ],
-    "coverage": "image-annotation-interactions 源码 E2E 用 12 像素荧光笔绘制后整段擦除，断言 360×60 擦除带全部为纯白且 alpha 为 255，并保存 eraser-without-watermark.png 人工复核。其他标记的部分擦除观感与高 DPI 仍需人工验收。"
+    "coverage": "已修复；源码图片标记 E2E 通过。image-annotation-interactions 源码 E2E 用 12 像素荧光笔绘制后整段擦除，断言 360×60 擦除带全部为纯白且 alpha 为 255，并保存 eraser-without-watermark.png 人工复核。其他标记的部分擦除观感与高 DPI 仍需人工验收。"
   },
   {
     "id": "BUG-DATA-LOCATION-RESTART",
     "title": "迁移数据与缓存目录后仍显示旧目录，日志继续写入原目录",
-    "status": "已处理；源码迁移 E2E 通过，真实安装版迁移待复核",
+    "status": "verified",
     "cause": "位置记录只写在旧资料根，旧目录被清理或记录被移动后启动会回退到原锚点并重新使用旧目录；迁移成功后的重启宿主也只依赖锚点记录重新解析目录，没有把已发布的新根直接传给重启进程，首帧设置页与 electron-log 可能继续使用旧目录，且启动日志没有记录实际目录，难以核对。",
     "fix": "迁移同时写入锚点记录和独立稳定记录 %APPDATA%/TabDo/.data-location.json，锚点记录缺失时回退稳定记录，显式 TABDO_DATA_ROOT 环境保持隔离；成功时为重启进程注入一次性位置 TABDO_DATA_LOCATION_ROOT，getTabDoRoot 优先校验并使用该位置，设置页、userData/sessionData 与 main.log 首次解析即落到新目录。失败时不注入并保留原目录；启动首行日志记录实际资料与日志目录。",
     "cases": [
       "TX-170"
     ],
-    "coverage": "dataLocation 单测覆盖一次性位置优先、稳定记录回退与失效目录报错；settings-cleanup 源码 E2E 真实退出迁移并重启，断言 userData、sessionData 与 getLogsPath 均为新目录。真实安装版、旧记录缺失及原目录删除后的行为仍需人工验收。"
+    "coverage": "已处理；源码迁移 E2E 通过，真实安装版迁移待复核。dataLocation 单测覆盖一次性位置优先、稳定记录回退与失效目录报错；settings-cleanup 源码 E2E 真实退出迁移并重启，断言 userData、sessionData 与 getLogsPath 均为新目录。真实安装版、旧记录缺失及原目录删除后的行为仍需人工验收。"
   },
   {
     "id": "BUG-INTERCONNECT-FIRST-TRANSFER",
     "title": "首次向某台设备发送文件长时间无进度，最终以等待接收方连接超时失败",
-    "status": "已处理；源码 Electron 互联 E2E 与链路单测通过，真实设备待验收",
+    "status": "verified",
     "cause": "发送前未等待链路握手完成；InterconnectLink.send 把 write 的背压返回值当成发送失败；双方同时互连时各自保留不同链路并反复关闭对端；载荷等待只有30秒且没有防火墙提示，削弱了首次放行与重试机会。",
     "fix": "发送前在限定时间内等待链路就绪；send 只在链路不可写时失败；双方同时互连时按设备 ID 约定保留同一条链路；等待接收方连接超过6秒时提示检查 Windows 防火墙，超时延长到60秒并给出可操作的失败说明；面板提供失败重发，手动打开或存在失败任务时不自动关闭。",
     "cases": [
       "TX-167"
     ],
-    "coverage": "interconnect 源码 E2E 以真实 TLS 对端完成配对、双向传输、多设备选择与完成态面板截图；interconnectLink 单测校验握手、信任与协议包收发。真实 Windows 防火墙首次放行、真实 Android 设备、两台 TabDo 同时互连和60秒超时边界仍需人工验收。"
+    "coverage": "已处理；源码 Electron 互联 E2E 与链路单测通过，真实设备待验收。interconnect 源码 E2E 以真实 TLS 对端完成配对、双向传输、多设备选择与完成态面板截图；interconnectLink 单测校验握手、信任与协议包收发。真实 Windows 防火墙首次放行、真实 Android 设备、两台 TabDo 同时互连和60秒超时边界仍需人工验收。"
   },
   {
     "id": "BUG-INTERCONNECT-FALSE-FIREWALL-HINT",
     "title": "文件已在正常传输时仍弹出“正在等待设备连接”的防火墙提示",
-    "status": "已修复；源码互联 E2E 通过，通知时序待人工复核",
+    "status": "verified",
     "cause": "防火墙等待提示计时器只在任务结束或失败时清理，接收方连入载荷端口后没有取消；计时器回调也未检查接收方是否已连入。",
     "fix": "接收方连入载荷端口时立即清除提示计时器；计时器回调在已连入或任务已结束时直接返回。",
     "cases": [
       "TX-168"
     ],
-    "coverage": "提示属于系统通知，未在 E2E 中直接断言；源码 E2E 覆盖同一发送链路的 share.request 与载荷下载。需在免安装预览中用大文件传输观察 6 秒后不再出现该通知。"
+    "coverage": "已修复；源码互联 E2E 通过，通知时序待人工复核。提示属于系统通知，未在 E2E 中直接断言；源码 E2E 覆盖同一发送链路的 share.request 与载荷下载。需在免安装预览中用大文件传输观察 6 秒后不再出现该通知。"
   },
   {
     "id": "BUG-CALL-AI-CENTERED",
     "title": "呼叫AI独立窗口跟随触发光标打开，位置不稳定",
-    "status": "已修复；源码 Electron 呼叫AI专项通过",
+    "status": "verified",
     "cause": "呼叫AI沿用工具的跟随光标策略，用触发面板或快捷键时的指针位置决定窗口坐标。",
     "fix": "呼叫AI在直接分离和手动分离两条创建路径都固定为居中打开，不再传入触发光标；仍按当前显示器工作区居中并保留原有尺寸记忆。",
     "cases": [
       "TX-165"
     ],
-    "coverage": "call-ai 源码 E2E 断言窗口在所属显示器工作区水平与垂直居中（误差小于 8px），首条消息与大流程继续通过。多显示器与不同 DPI 保留人工验收。"
+    "coverage": "已修复；源码 Electron 呼叫AI专项通过。call-ai 源码 E2E 断言窗口在所属显示器工作区水平与垂直居中（误差小于 8px），首条消息与大流程继续通过。多显示器与不同 DPI 保留人工验收。"
   },
   {
     "id": "BUG-FILE-LOCKSMITH-EMPTY-ALIGN",
     "title": "文件占用成功空态的绿勾居中悬在提示文字上方",
-    "status": "已修复；源码 Electron 文件占用专项通过",
+    "status": "verified",
     "cause": "空态复用居中的纵向布局，绿色勾选圆标独占一行，正文从下一行居中开始。",
     "fix": "成功空态改为左对齐：绿勾与“没有进程占用这些文件”同一行，说明文字缩进到标题文字开头。",
     "cases": [
       "TX-163"
     ],
-    "coverage": "file-locksmith 源码 E2E 截图核对成功空态绿勾位于提示文本行首；其他空态保持原有居中样式。"
+    "coverage": "已修复；源码 Electron 文件占用专项通过。file-locksmith 源码 E2E 截图核对成功空态绿勾位于提示文本行首；其他空态保持原有居中样式。"
   },
   {
     "id": "BUG-SHORTCUTS-PAGE-CLEANUP",
     "title": "快捷键页保留废弃内置条目与指令别名，内置设置顺序和录制取消不符合预期",
-    "status": "已修复；源码 Electron 设置专项通过",
+    "status": "verified",
     "cause": "快捷键页仍展示八项旧内置快捷键开关和指令别名页签，对应功能多已弃用或被其他设置覆盖；“全屏时暂停”位于窗口置顶之前，说明文本只写全局快捷键；录制快捷键后必须按键或切换页面才能退出等待。",
     "fix": "移除指令别名页签、表格、编辑弹窗和右键入口；移除内置快捷键条目及 updateBuiltinShortcuts 写入接口，宿主保留读取历史值以避免已有行为突变；“设置页呼出”“窗口置顶”“全屏时暂停”按此顺序使用统一间距，说明改为暂停所有快捷键；HotkeyInput 再次点击即可取消录制，并新增 stopHotkeyRecording 清理宿主临时组合键。",
     "cases": [
       "TX-162"
     ],
-    "coverage": "settings-cleanup 源码 E2E 验证别名与旧内置条目消失、三项设置顺序正确，并通过数据库历史配置继续验证分离快捷键；类型检查覆盖新接口。免安装预览中的实际点击手感需人工复核。"
+    "coverage": "已修复；源码 Electron 设置专项通过。settings-cleanup 源码 E2E 验证别名与旧内置条目消失、三项设置顺序正确，并通过数据库历史配置继续验证分离快捷键；类型检查覆盖新接口。免安装预览中的实际点击手感需人工复核。"
   },
   {
     "id": "BUG-RECORDER-REGION-DEFAULT-SELECTION",
     "title": "区域录制打开即出现 800×600 默认选区，不能先按待选状态框选",
-    "status": "已修复；源码 Electron 区域专项通过",
+    "status": "verified",
     "cause": "选择页初始化时直接建立并恢复 800×600 选区，用户必须先移动或缩小既有框，无法从空白待选状态拖出目标范围。",
     "fix": "选择页改为无选区待选状态：打开时不预置也不恢复历史矩形，隐藏尺寸输入，工具栏居中在屏幕底部，“开始录制”保持禁用并显示待选提示；用户拖动后才生成选区并启用确认。",
     "cases": [
       "TX-48"
     ],
-    "coverage": "recorder-overlay 与 tools-recorder-web 源码 E2E 验证打开后无选区、提示与禁用按钮、拖出 420×260 后尺寸与录制正常；待选截图见 .artifacts/runs/2026-11-22T05-35-31-217Z-e2e。真实多屏与 DPI 仍人工验收。"
+    "coverage": "已修复；源码 Electron 区域专项通过。recorder-overlay 与 tools-recorder-web 源码 E2E 验证打开后无选区、提示与禁用按钮、拖出 420×260 后尺寸与录制正常；待选截图见 .artifacts/runs/2026-11-22T05-35-31-217Z-e2e。真实多屏与 DPI 仍人工验收。"
   },
   {
     "id": "BUG-RECORDER-COMPONENT-BLANK-HEIGHT",
     "title": "录屏子组件沿用全屏模式固定高度，窗口页下方留白过多",
-    "status": "已修复；源码 Electron 录屏专项通过",
+    "status": "verified",
     "cause": "录屏页以固定 440px 请求宿主高度，窗口/区域页没有倒计时区却保留相同高度。",
     "fix": "首帧高度改为 380px，页面挂载与模式切换时按头部、参数表单实际内容高度和底部操作栏测量后调用 setExpendHeight；窗口页自动收紧到更矮高度。",
     "cases": [
       "TX-48"
     ],
-    "coverage": "tools-recorder-web 源码 E2E 断言全屏页正文高度在 300–420px 之间，切到窗口录制后继续缩小 40px 以上，并核对截图无底部留白。"
+    "coverage": "已修复；源码 Electron 录屏专项通过。tools-recorder-web 源码 E2E 断言全屏页正文高度在 300–420px 之间，切到窗口录制后继续缩小 40px 以上，并核对截图无底部留白。"
   },
   {
     "id": "BUG-MEDIA-CROP-DRAG-LOUPE",
     "title": "图片裁剪选区移动时常无响应，页面内拖动误报“未找到支持的媒体文件”",
-    "status": "已修复；源码 Electron 媒体专项通过",
+    "status": "verified",
     "cause": "自由/原图比例默认框铺满画面，框内拖动仍按移动处理且被边界钳制为零位移；拖动未阻止原生拖放，空拖入会以空文件列表触发“未找到支持的媒体文件”。",
     "fix": "铺满画面的框内拖动改为重新框选，指针已松开时结束拖动，pointerdown 阻止原生拖拽并对空拖入保持安静。后续按用户要求移除拖动时的圆形局部放大视图，只保留选区框本身。",
     "cases": [
       "TX-44"
     ],
-    "coverage": "media-batch 源码 E2E 覆盖自由比例框内重画与真实处理成功，并确认裁剪视图不再出现圆形放大层。真实高 DPI 手感仍需人工验收。"
+    "coverage": "已修复；源码 Electron 媒体专项通过。media-batch 源码 E2E 覆盖自由比例框内重画与真实处理成功，并确认裁剪视图不再出现圆形放大层。真实高 DPI 手感仍需人工验收。"
   },
   {
     "id": "BUG-SETTINGS-PIN-PANEL-COLLAPSE",
     "title": "置顶样式与快捷键面板的自动收起时机不符合预期",
-    "status": "已修复；源码 Electron 宿主服务专项通过",
+    "status": "verified",
     "cause": "此前仅监听文档点击，点击页面其他位置即收起，但切换设置页或滚动到面板之外不会主动收紧。",
     "fix": "改在离开通用设置路由时收起，并监听设置页纵向滚动容器，面板完全离开可视区域时自动折叠；默认以收起状态进入，点击其他设置项不再收起。",
     "cases": [
       "TX-162"
     ],
-    "coverage": "host-services 源码 E2E 验证点击面板外保持展开、滚动出可视区域收起、切换快捷键页后返回仍收起；设置截图见 .artifacts/runs/2026-11-22T05-28-33-058Z-e2e。"
+    "coverage": "已修复；源码 Electron 宿主服务专项通过。host-services 源码 E2E 验证点击面板外保持展开、滚动出可视区域收起、切换快捷键页后返回仍收起；设置截图见 .artifacts/runs/2026-11-22T05-28-33-058Z-e2e。"
   },
   {
     "id": "BUG-SUBCOMPONENT-CURSOR-POSITION",
     "title": "从超级面板打开的子组件和插件使用选择指令后的鼠标位置，而不是触发面板的位置",
-    "status": "已修复，源码 Electron 宿主回归通过",
+    "status": "verified",
     "cause": "独立窗口在创建时读取实时系统指针；超级面板完成搜索或用户移动鼠标选择指令后，指针已离开触发点，窗口因此偏到指令位置。",
     "fix": "超级面板在显示或预装载时记录触发光标，并把该点随启动负载传给主进程；分离窗口首次显示前优先使用该点计算位置，全局快捷键等其他入口继续使用实时指针。截图后进入识别等后续子组件沿用同一次触发位置。",
     "cases": [
       "TX-165"
     ],
-    "coverage": "plugin-host-regressions 源码 E2E 覆盖自动分离、手动分离与第三方插件窗口的真实打开流程；窗口定位纯几何由 pluginWindowConfig 单测覆盖，多显示器与 DPI 继续人工验收。"
+    "coverage": "已修复，源码 Electron 宿主回归通过。plugin-host-regressions 源码 E2E 覆盖自动分离、手动分离与第三方插件窗口的真实打开流程；窗口定位纯几何由 pluginWindowConfig 单测覆盖，多显示器与 DPI 继续人工验收。"
   },
   {
     "id": "BUG-TOOL-WINDOW-SIZE-MEMORY",
     "title": "剪贴板、录屏和文件搜索勾选记住大小后再次打开仍使用默认尺寸",
-    "status": "已修复，单测与服务端 E2E 通过",
+    "status": "verified",
     "cause": "尺寸记忆只在内嵌正文以外生效：内嵌子组件每次显示都把主窗口宽度重置为标准宽度并按默认高度布局；插件的 setExpendHeight 挂载请求也会覆盖用户选择。独立窗口尺寸又共用 system 一个键，不同子组件互相覆盖。",
     "fix": "内嵌正文与独立窗口统一按插件加功能代码保存宽度和正文高度；用户拖动窗口边缘结束后防抖写入，下次打开先按历史尺寸布局。使用历史尺寸恢复的会话忽略插件挂载时的内容高度请求，用户再次拖动后解除保护。",
     "cases": [
       "TX-165"
     ],
-    "coverage": "windowSizeMemory 单测覆盖按功能隔离、范围归一化与畸形数据；pluginRuntimeNamespace 单测校验尺寸键；tools-catalog 与 plugin-host-regressions 源码 E2E 验证内嵌正文和分离窗口仍正常打开。真实鼠标拖动窗口边缘的持久化需在免安装预览中人工验收。"
+    "coverage": "已修复，单测与服务端 E2E 通过。windowSizeMemory 单测覆盖按功能隔离、范围归一化与畸形数据；pluginRuntimeNamespace 单测校验尺寸键；tools-catalog 与 plugin-host-regressions 源码 E2E 验证内嵌正文和分离窗口仍正常打开。真实鼠标拖动窗口边缘的持久化需在免安装预览中人工验收。"
   },
   {
     "id": "BUG-CALL-AI-WINDOW-FLASH",
     "title": "呼叫AI先闪出默认大窗口，再切换为上次记住的小窗口",
-    "status": "已修复，源码 Electron 宿主回归通过",
+    "status": "verified",
     "cause": "呼叫AI先在主窗口内嵌展开，插件挂载后再调用内部接口分离，导致用户先看到默认尺寸的宿主窗口，随后才出现按历史尺寸创建的独立窗口。改为直接分离后，页面加载完成时又读取全局启动参数，设置页并发启动会把功能码覆盖为 main，呼叫AI正文收到错误指令而不渲染。",
     "fix": "呼叫AI改为宿主直接按独立窗口启动，与设置相同：启动前不亮出搜索界面，首次显示即使用历史尺寸和触发光标；分离创建失败时再回退到主窗口模式。独立窗口在等待会话和页面加载前快照本次启动参数，页面加载期间的其他启动不能改写功能码。",
     "cases": [
       "TX-165"
     ],
-    "coverage": "plugin-host-regressions 源码 E2E 覆盖呼叫AI特权窗口独立创建与可见交接；call-ai 专项既有首条消息和聊天流程继续作为回归入口，实际首帧观感在免安装预览中人工确认。"
+    "coverage": "已修复，源码 Electron 宿主回归通过。plugin-host-regressions 源码 E2E 覆盖呼叫AI特权窗口独立创建与可见交接；call-ai 专项既有首条消息和聊天流程继续作为回归入口，实际首帧观感在免安装预览中人工确认。"
   },
   {
     "id": "BUG-SUBCOMPONENT-WINDOW-FIRST-FRAME",
     "title": "子组件和呼叫AI独立窗口先闪出搜索条或占位标题栏后再显示正文",
-    "status": "已修复，单测与源码 Electron 分离窗口专项通过",
+    "status": "verified",
     "cause": "分离窗口按 Electron 默认 show=true 创建，标题栏 Vue 首帧把子输入框和占位名称都设为可见，初始化事件到达后才隐藏；新正文会话的页面加载又在窗口创建之后才开始，首帧同时出现搜索条、占位名称和空白正文。",
     "fix": "分离窗口始终隐藏创建；标题栏与正文并行加载，标题栏初始化完成、新正文首帧就绪后再首次显示。标题栏默认隐藏搜索条和占位名称，未显式显示过子输入框的插件分离后保持隐藏。来源窗口等待目标窗口完成可见交接后再隐藏，避免空白间隙。",
     "cases": [
       "TX-164"
     ],
-    "coverage": "detachedWindowUpgrade 单测覆盖可见交接在 show/closed 时结束并撤销监听；plugin-host-regressions 源码 E2E 覆盖工具自动分离、手动分离和第三方插件分离后的标题栏搜索占位与正文可见性。"
+    "coverage": "已修复，单测与源码 Electron 分离窗口专项通过。detachedWindowUpgrade 单测覆盖可见交接在 show/closed 时结束并撤销监听；plugin-host-regressions 源码 E2E 覆盖工具自动分离、手动分离和第三方插件分离后的标题栏搜索占位与正文可见性。"
   },
   {
     "id": "BUG-ALWAYS-ON-TOP-BORDER-INVISIBLE-FRAME",
     "title": "高亮边框在左右和底部向外偏移约 8px，仍不贴合窗口",
-    "status": "已修复，源码 Electron DWM 边界断言通过",
+    "status": "verified",
     "cause": "原生辅助进程对普通窗口使用 GetWindowRect，该矩形包含左右和底部约 7–8px 的不可见缩放边框；窗口可见内容从这段边框内侧开始，因此高亮框左右和底部出现固定间隙，顶部无间隙。",
     "fix": "边框统一使用 DwmGetWindowAttribute(DWMWA_EXTENDED_FRAME_BOUNDS) 获取可见帧边界，排除不可见缩放边框；DWM 不可用时回退 GetWindowRect。源码 E2E 的目标矩形也改用同一 DWM 边界，保证断言与实际可见边缘一致。",
     "cases": [
       "TX-162"
     ],
-    "coverage": "host-services 源码 E2E 以 DWM 可见边界作为目标，等待 2.5 秒后断言原生边框窗口物理边界偏差不超过 2px；真实记事本截图确认左右和底部贴合。"
+    "coverage": "已修复，源码 Electron DWM 边界断言通过。host-services 源码 E2E 以 DWM 可见边界作为目标，等待 2.5 秒后断言原生边框窗口物理边界偏差不超过 2px；真实记事本截图确认左右和底部贴合。"
   },
   {
     "id": "BUG-ALWAYS-ON-TOP-BORDER-NATIVE",
     "title": "置顶边框拖动时明显拖尾、贴合不紧密且无法关闭",
-    "status": "已修复，源码 Electron 原生边框 E2E 通过",
+    "status": "verified",
     "cause": "此前使用 Chromium 透明覆盖层和 40ms PowerShell 轮询：移动时最多滞后约 2–3 帧，跨进程 setBounds 进一步放大拖尾；窗口边界与 DPI 处理不精确；设置页也没有单独关闭边框的入口。",
     "fix": "改为随包的原生辅助进程：SetWinEventHook 监听位置、最小化和销毁事件，UpdateLayeredWindow 分层层窗口在事件内同步移动，不再轮询；普通窗口使用 GetWindowRect 贴合可见边缘，最大化窗口回退 DWM；新增“显示高亮边框”开关，关闭后保留置顶和提示音，重新开启会补画仍置顶的窗口。",
     "cases": [
       "TX-162"
     ],
-    "coverage": "host-services 源码 E2E 直接固定宿主主窗口，等待 2.5 秒后通过 Win32 枚举原生边框窗口，断言其可见且物理边界相对目标窗口偏差不超过 2px，取消置顶后边框窗口销毁；设置页验证“显示高亮边框”开关可隐藏和恢复外观子项。"
+    "coverage": "已修复，源码 Electron 原生边框 E2E 通过。host-services 源码 E2E 直接固定宿主主窗口，等待 2.5 秒后通过 Win32 枚举原生边框窗口，断言其可见且物理边界相对目标窗口偏差不超过 2px，取消置顶后边框窗口销毁；设置页验证“显示高亮边框”开关可隐藏和恢复外观子项。"
   },
   {
     "id": "BUG-ALWAYS-ON-TOP-BORDER-TRANSIENT",
     "title": "窗口置顶边框只显示片刻，且左右边缘不贴合实际窗口",
-    "status": "已修复，源码 Electron 持久性与边界断言通过",
+    "status": "verified",
     "cause": "追踪进程输出扁平的 x/y/width/height，但覆盖层按 snapshot.rect 判断有效矩形，首帧后 rect 恒为空并立即隐藏；同时边框依赖 DWM 可见边界，普通窗口左右各内缩约 7px，且 PowerShell 未声明 DPI 感知，缩放屏幕上会再次错位。",
     "fix": "解析扁平坐标并转换为覆盖层矩形；追踪进程启用 Per-Monitor V2 DPI 感知，普通窗口改用 GetWindowRect 贴合左右可见边缘，最大化窗口回退到 DWM 可见边界；覆盖层继续向外扩展边框宽度，避免遮挡窗口内容。",
     "cases": [
       "TX-162"
     ],
-    "coverage": "host-services 源码 E2E 直接固定宿主主窗口，等待 2.5 秒后断言覆盖层仍可见，并校验覆盖层相对主窗口边界偏差不超过 3 DIP；快捷键注册、连续置顶切换和覆盖层释放继续通过。"
+    "coverage": "已修复，源码 Electron 持久性与边界断言通过。host-services 源码 E2E 直接固定宿主主窗口，等待 2.5 秒后断言覆盖层仍可见，并校验覆盖层相对主窗口边界偏差不超过 3 DIP；快捷键注册、连续置顶切换和覆盖层释放继续通过。"
   },
   {
     "id": "BUG-FILE-LOCKSMITH-FOLDER-ACCESS-DENIED",
     "title": "文件占用对文件夹查询时报 RmGetList failed: 5 且不显示占用进程",
-    "status": "已修复，源码 Electron 多层文件夹递归 E2E 通过",
+    "status": "verified",
     "cause": "文件夹路径被直接注册为 Restart Manager 资源，目录资源查询返回 ERROR_ACCESS_DENIED(5)；原实现逐个文件注册，任一目录级失败会中断整次检查并显示错误空态。",
     "fix": "文件夹改用 .NET 目录枚举递归展开并跳过重解析点，最多检查 20000 个文件，按 1024 个文件分批注册；批次访问受限时二分拆批定位单个文件，受限文件记录有限错误后继续其余批次。结果同时返回已检查文件数和截断状态，界面不再把有错误的检查显示为成功空态。",
     "cases": [
       "TX-163"
     ],
-    "coverage": "file-locksmith 源码 E2E 同时传入直接文件与包含该文件的两层子文件夹，验证列出的 PowerShell 进程、无错误提示、结束进程及成功后空态；另用 2000 个嵌套文件验证递归批量查询返回 scannedFiles=2000。"
+    "coverage": "已修复，源码 Electron 多层文件夹递归 E2E 通过。file-locksmith 源码 E2E 同时传入直接文件与包含该文件的两层子文件夹，验证列出的 PowerShell 进程、无错误提示、结束进程及成功后空态；另用 2000 个嵌套文件验证递归批量查询返回 scannedFiles=2000。"
   },
   {
     "id": "BUG-AWAKE-TRAY-MENU-PADDING",
     "title": "唤醒托盘二级菜单左右留白过大",
-    "status": "已修复，托盘菜单结构 E2E 通过",
+    "status": "verified",
     "cause": "启用唤醒、保持屏幕点亮和持续时间使用原生 checkbox/radio，Windows 原生菜单为整列预留勾选框和勾选标记空间。",
     "fix": "二级菜单改用普通菜单项，以文字 ✓ 表示当前状态；持续时间子项同样使用普通项，避免整列留白。",
     "cases": [
       "TX-162"
     ],
-    "coverage": "host-services 源码 E2E 断言唤醒二级菜单不含 checkbox/radio 项，启用后显示“启用唤醒 ✓”，并继续验证托盘图标联动、持续时间入口及前端显示切换。"
+    "coverage": "已修复，托盘菜单结构 E2E 通过。host-services 源码 E2E 断言唤醒二级菜单不含 checkbox/radio 项，启用后显示“启用唤醒 ✓”，并继续验证托盘图标联动、持续时间入口及前端显示切换。"
   },
   {
     "id": "BUG-NOTE-CROSS-EDGE-DRAG",
     "title": "收起便签拖到另一边缘后保持展开并卡在边缘",
-    "status": "已修复，真实系统鼠标源码 E2E 通过",
+    "status": "verified",
     "cause": "拖动收起色签离开原边缘时会先解除贴靠并恢复完整纸张；释放时 undockedDuringDrag 直接跳过贴靠判定，导致拖到新边缘后停在展开态而非重新收起。",
     "fix": "拖动释放时无论是否在途中解贴都重新判定最终窗口边缘；靠近任意边缘则贴靠并收起，只有释放位置远离所有边缘时才保持展开。",
     "cases": [
       "TX-161"
     ],
-    "coverage": "floating-pointer 源码 E2E 使用真实系统鼠标把左侧收起色签拖到右边缘，验证 data-edge=right、data-dock=collapsed、窗口宽度不超过 22 且完全位于工作区内。"
+    "coverage": "已修复，真实系统鼠标源码 E2E 通过。floating-pointer 源码 E2E 使用真实系统鼠标把左侧收起色签拖到右边缘，验证 data-edge=right、data-dock=collapsed、窗口宽度不超过 22 且完全位于工作区内。"
   },
   {
     "id": "BUG-FLOATING-NOTE-TRANSPARENT",
     "title": "便签窗口透明，纸张、标题栏和正文不显示",
-    "status": "已修复，源码 Electron 和免安装预览核验通过",
+    "status": "verified",
     "cause": "为截图工具栏新增的文字识别图标被加入共享 actions，悬浮内容页会为每个 action 查找同名 DOM 按钮；页面没有 #ocr，初始化脚本在设置 data-kind 前抛错，透明便签窗口因此没有纸张背景。",
     "fix": "文字识别图标改为截图补丁脚本的专用常量，不再写入共享 actions；悬浮内容页恢复完整初始化。",
     "cases": [
       "TX-160"
     ],
-    "coverage": "打包预览与源码 Electron 均打开便签，核对 body data-kind、纸张背景色、标题栏和正文；截图、内置提供商及剪贴板专项继续通过。"
+    "coverage": "已修复，源码 Electron 和免安装预览核验通过。打包预览与源码 Electron 均打开便签，核对 body data-kind、纸张背景色、标题栏和正文；截图、内置提供商及剪贴板专项继续通过。"
   },
   {
     "id": "BUG-OCR-RESULT-ACTIONS-AND-SELECTION",
     "title": "文字识别复制按钮常亮、悬停无强调色，选中卡片不在视觉中心",
-    "status": "已修复，单测、源码 Electron 和视觉检查通过",
+    "status": "verified",
     "cause": "复制结果复用主要操作样式常驻强调色，普通按钮悬停沿用中性底色，选中卡片出现后未调整结果区滚动；识别页还保留了更换图片、逐行坐标和说明性文本。",
     "fix": "复制按钮恢复常态并在悬停、按下时使用强调色；移除更换图片、逐行结果与冗余说明；选中文字卡片出现后滚动到结果区中心。截图工具栏新增文字识别按钮，直接带入选区并关闭截图窗口。",
     "cases": [
       "TX-159"
     ],
-    "coverage": "源码 Electron 覆盖识别页按钮常态与悬停色、选中卡片居中、移除的文本和入口，以及截图工具栏文字识别直接打开识别页。"
+    "coverage": "已修复，单测、源码 Electron 和视觉检查通过。源码 Electron 覆盖识别页按钮常态与悬停色、选中卡片居中、移除的文本和入口，以及截图工具栏文字识别直接打开识别页。"
   },
   {
     "id": "BUG-CALL-AI-PYTHON-SCRIPT-DEPENDENCIES",
     "title": "呼叫AI用子进程运行已有 Python 脚本时无法导入额外库",
-    "status": "已提供直接执行入口，源码 Electron 和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "run_code 将额外库注入当前 Python 进程的 sys.path，而模型自行启动的 Python 子进程不会继承该配置。",
     "fix": "run_code 支持直接运行已有 Python 脚本，依赖检查与脚本复用同一内置解释器进程，并返回实际产物回执。",
-    "cases": ["TX-158"],
-    "coverage": "源码 Electron 使用隔离额外库，覆盖缺包、直接执行、参数、结果目录、回执和产物链接。"
+    "cases": [
+      "TX-158"
+    ],
+    "coverage": "已提供直接执行入口，源码 Electron 和免安装预览资源核验通过。源码 Electron 使用隔离额外库，覆盖缺包、直接执行、参数、结果目录、回执和产物链接。"
   },
   {
     "id": "BUG-CLIPBOARD-TITLEBAR-RELAY-MIXED-IMAGES",
     "title": "剪贴板上栏难以拖动，中转按钮勾选后变色，截图与图片文件不能多选",
-    "status": "已修复，单测、源码 Electron、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "子输入框占满标题栏剩余空间，中转按钮用选中状态着强调色，选择和传输按底层记录类型比较。",
     "fix": "为剪贴板输入框限制最大宽度，中转按钮保持中性色，截图和纯图片文件共用图像操作类型并保留原路径。",
     "cases": [
       "TX-157"
     ],
-    "coverage": "源码 Electron 验证上栏拖动、搜索输入、中转配色、图片多选、系统复制与原生拖出。"
+    "coverage": "已修复，单测、源码 Electron、视觉检查和免安装预览资源核验通过。源码 Electron 验证上栏拖动、搜索输入、中转配色、图片多选、系统复制与原生拖出。"
   },
   {
     "id": "BUG-CALL-AI-CLIPBOARD-IMAGE-PATH",
     "title": "呼叫AI匹配剪贴板截图时缺少可用文件路径",
-    "status": "已修复，单测、源码 Electron、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "剪贴板图片匹配只携带图片数据，直接作为内联内容提交，未建立本地文件。",
     "fix": "匹配时在当前会话目录保存原始图片字节，复用路径附件的展示、打开和模型提交，关闭时回收。",
     "cases": [
       "TX-156"
     ],
-    "coverage": "源码 Electron 核对截图文件字节、路径提示、模型载荷和关闭后的临时文件清理。"
+    "coverage": "已修复，单测、源码 Electron、视觉检查和免安装预览资源核验通过。源码 Electron 核对截图文件字节、路径提示、模型载荷和关闭后的临时文件清理。"
   },
   {
     "id": "BUG-CALL-AI-FIRST-MODEL-CONNECTION",
     "title": "呼叫AI新窗口首轮出现模型连接超时",
-    "status": "已修复可复现的代理绕过，实际提供商网络待复测",
+    "status": "fixed",
     "cause": "本地预览的 12 次记录均在约 10.6 秒时失败，未收到响应头或流事件。模型请求使用 Node fetch，绕过 Electron 代理，耗时符合 Node 默认建连时限。",
     "fix": "呼叫AI通过 Electron 网络栈发送模型请求，等代理配置应用后再连接。启动时在第一次异步等待前登记已保存的代理。",
     "cases": [
       "TX-155"
     ],
-    "coverage": "源码 Electron 通过仅能从隔离代理访问的模型地址发送新窗口首条消息。单测覆盖三种协议使用注入的网络实现。"
+    "coverage": "已修复可复现的代理绕过，实际提供商网络待复测。源码 Electron 通过仅能从隔离代理访问的模型地址发送新窗口首条消息。单测覆盖三种协议使用注入的网络实现。"
   },
   {
     "id": "BUG-CALL-AI-COMPLETED-STREAM-WAIT",
     "title": "呼叫AI在完成标记之后继续等待网关关闭连接",
-    "status": "已修复，三种协议单测通过",
+    "status": "verified",
     "cause": "流适配器等待响应体结束，网关持续保持连接会触发本地空闲超时。本地计时与上游超时的原提示也不易区分。",
     "fix": "呼叫AI在完成标记处结束读取并释放连接。失败记录区分本地空闲、HTTP 响应和传输阶段。",
     "cases": [
       "TX-153"
     ],
-    "coverage": "三种协议模拟完成标记后不关闭连接。历史真实超时缺乏逐请求诊断，无法回溯归因。"
+    "coverage": "已修复，三种协议单测通过。三种协议模拟完成标记后不关闭连接。历史真实超时缺乏逐请求诊断，无法回溯归因。"
   },
   {
     "id": "BUG-CALL-AI-TIMEOUT-CONTEXT",
     "title": "呼叫AI模型超时丢失已完成步骤，持续流式响应也受固定总时限截断",
-    "status": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "主进程只保留成功轮次，模型请求同时设置固定 120 秒总时限。脚本和 MCP 调用各有独立的固定时限。",
     "fix": "模型按空闲时间计时，超时保留可用于续跑的会话消息。脚本可声明执行时限，MCP 工具可用进度通知延长等待。",
     "cases": [
       "TX-152"
     ],
-    "coverage": "源码 Electron 验证工具等待状态、超时提示及续跑，提供商协议单测验证流活动通知。"
+    "coverage": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过。源码 Electron 验证工具等待状态、超时提示及续跑，提供商协议单测验证流活动通知。"
   },
   {
     "id": "BUG-CALL-AI-RAW-ARTIFACT-PATH",
     "title": "呼叫AI正文保留产物绝对路径并在末尾重复显示入口",
-    "status": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "旧排版只识别独立文件名或 Markdown 链接，模型直接输出完整路径时正文和末尾入口各自显示。",
     "fix": "正文与纯文本降级共用会话登记的产物识别，将完整路径换成原位链接并合并末尾入口，提示模型先提供链接再说明内容。",
-    "cases": ["TX-150"],
-    "coverage": "使用源码 Electron 核对正文顺序、文件操作和无重复产物入口。"
+    "cases": [
+      "TX-150"
+    ],
+    "coverage": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过。使用源码 Electron 核对正文顺序、文件操作和无重复产物入口。"
   },
   {
     "id": "BUG-CALL-AI-CLIPBOARD-ATTACHMENTS",
     "title": "呼叫AI输入框粘贴文件未添加附件",
-    "status": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "原右键菜单只向文本控件转发粘贴，文件剪贴板可能不派发文本粘贴事件，输入框也没有附件粘贴处理。",
     "fix": "右键菜单和粘贴快捷键读取系统文件清单，并共用拖放的附件添加流程。剪贴板截图走受限图片入口，普通文本由系统处理。",
-    "cases": ["TX-151"],
-    "coverage": "使用源码 Electron 覆盖原生菜单、Ctrl+V、重复附件、截图和文本。"
+    "cases": [
+      "TX-151"
+    ],
+    "coverage": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过。使用源码 Electron 覆盖原生菜单、Ctrl+V、重复附件、截图和文本。"
   },
   {
     "id": "BUG-CALL-AI-ARTIFACT-IN-REPLY",
     "title": "呼叫AI生成文件显示为独立的结果产物消息",
-    "status": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "宿主发布产物时渲染器追加独立消息，后续回复的文件名仍为普通文本。",
     "fix": "产物归入下一条助手回复，正文匹配文件名或产物链接时提供打开和定位操作，其余文件显示在同一条回复末尾。",
-    "cases": ["TX-149"],
-    "coverage": "使用源码 Electron 检查粗体与普通文件名、Markdown 链接、批量及脚本产物的归属和打开定位行为。"
+    "cases": [
+      "TX-149"
+    ],
+    "coverage": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过。使用源码 Electron 检查粗体与普通文件名、Markdown 链接、批量及脚本产物的归属和打开定位行为。"
   },
   {
     "id": "BUG-CALL-AI-FORMULA-TAIL-BUDGET",
     "title": "呼叫AI长回复从某个位置开始的公式全部显示 TeX 源码",
-    "status": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "为限制旧的 KaTeX HTML 膨胀，原 Worker 对整条回复共用 140000 字符的公式标记预算，耗尽后不再尝试后续公式。",
     "fix": "按公式生成紧凑 MathML 并分帧挂载。相同公式共用 Worker 的排版结果，单个公式异常仅回退该式。",
     "cases": [
       "TX-145"
     ],
-    "coverage": "验证先流式显示 320 个公式，再完成含 603 个有效公式的回复，并核对末尾的行内式、独立式和表格公式。"
+    "coverage": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过。验证先流式显示 320 个公式，再完成含 603 个有效公式的回复，并核对末尾的行内式、独立式和表格公式。"
   },
   {
     "id": "BUG-CALL-AI-REPLY-BOTTOM-BLANK",
     "title": "呼叫AI翻页到底时出现空白",
-    "status": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "只含 HTML 的回复可能被排版器全部丢弃并用空 HTML 替换原文，流式正文保留大量尾部空行也可能使回复末段离开可见区。",
     "fix": "把独立静态块在原位重建，保留空排版的正文原文，并收紧正文滚动容器及尾部空白。",
     "cases": [
       "TX-143"
     ],
-    "coverage": "滚动到长回复和仅含 HTML 的回复末尾，检查末段实际可见并捕获插件正文。"
+    "coverage": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过。滚动到长回复和仅含 HTML 的回复末尾，检查末段实际可见并捕获插件正文。"
   },
   {
     "id": "BUG-LOCAL-SEARCH-MENU-HOVER",
     "title": "文件搜索右键菜单悬停和键盘焦点缺少强调色",
-    "status": "已修复",
+    "status": "fixed",
     "cause": "菜单项引用了工具样式中未定义的背景变量。",
     "fix": "悬停和键盘焦点复用工具的浅强调背景色，弹层继续使用主题实色。",
-    "cases": ["TX-148"],
-    "coverage": "file-search-actions 在深浅主题中验证鼠标悬停和方向键焦点，并截取实际菜单。"
+    "cases": [
+      "TX-148"
+    ],
+    "coverage": "已修复。file-search-actions 在深浅主题中验证鼠标悬停和方向键焦点，并截取实际菜单。"
   },
   {
     "id": "BUG-LOCAL-SEARCH-MENU-TRANSPARENT",
     "title": "文件搜索右键菜单透出背后的文件列表",
-    "status": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "菜单使用定义为透明的通用表面色。",
     "fix": "使用深浅主题均为实色的弹层底色。",
     "cases": [
       "TX-144"
     ],
-    "coverage": "浅色和深色下打开实际文件结果菜单，断言背景色并直接截图检查。"
+    "coverage": "已修复，源码 Electron 回归、视觉检查和免安装预览资源核验通过。浅色和深色下打开实际文件结果菜单，断言背景色并直接截图检查。"
   },
   {
     "id": "BUG-CALL-AI-LONG-REPLY-SCROLL",
     "title": "呼叫AI长回复完成后页面卡顿、滚动失效",
-    "status": "已修复，源码 Electron 回归和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "流式增量在 Vue 渲染中同步重跑整条 Markdown、高亮和 KaTeX，密集公式会将短正文扩张为数 MB 标记，且每批增量都会读取布局并排队滚动。",
     "fix": "流式期间显示原文，完成后由可终止的 Worker 排版一次。限制正文及公式标记体积，超限保留原文。滚动合并到动画帧，只有在底部才跟随新内容。",
     "cases": [
       "TX-142"
     ],
-    "coverage": "源码 Electron 模拟两段共 600 个公式和代码的长回复，滚到前文后放行尾段，检查保留阅读位置、键盘翻页和新消息输入。真实提供商的原始复现回复待用户复测。"
+    "coverage": "已修复，源码 Electron 回归和免安装预览资源核验通过。源码 Electron 模拟两段共 600 个公式和代码的长回复，滚到前文后放行尾段，检查保留阅读位置、键盘翻页和新消息输入。真实提供商的原始复现回复待用户复测。"
   },
   {
     "id": "BUG-CALL-AI-MATH-DISPLAY",
     "title": "呼叫AI回复中的 LaTeX 公式显示为普通文本",
-    "status": "已修复，源码 Electron 回归和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "原 Markdown 没有公式标记，反斜杠可能被 Markdown 转义消费。",
     "fix": "在 Markdown 分词阶段识别公式，再通过本地 KaTeX 渲染受限 TeX，解析失败保留原公式文本。",
     "cases": [
       "TX-140"
     ],
-    "coverage": "检查行内和块级 TeX、美元价格和代码块原文。"
+    "coverage": "已修复，源码 Electron 回归和免安装预览资源核验通过。检查行内和块级 TeX、美元价格和代码块原文。"
   },
   {
     "id": "BUG-CALL-AI-SETTING-SAVE-NOTICE",
     "title": "呼叫AI设置保存后在页角残留文本",
-    "status": "已修复，源码 Electron 回归和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "通用设置操作将成功提示写入共享状态，并在页面底部使用粘滞定位。",
     "fix": "由保存后的控件和列表反映当前状态，搜索与规则失败提示就地展示。",
     "cases": [
       "TX-136"
     ],
-    "coverage": "设置源码 Electron 检查规则及搜索服务操作后的列表、密钥状态和无残留提示。"
+    "coverage": "已修复，源码 Electron 回归和免安装预览资源核验通过。设置源码 Electron 检查规则及搜索服务操作后的列表、密钥状态和无残留提示。"
   },
   {
     "id": "BUG-CALL-AI-MATCHED-FILE-VISION",
     "title": "呼叫AI匹配磁盘图片时未提交图片内容，拖入文件夹时发送失败",
-    "status": "已修复，源码 Electron 回归和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "文件匹配以文字附上路径，未进入图片准备流程。该流程原来只接受普通文件。",
     "fix": "匹配和拖放共用本地附件路径，视觉模型接收通过格式和预算校验的图片，目录只附加路径。",
     "cases": [
       "TX-136"
     ],
-    "coverage": "源码 Electron 使用文件匹配图片与目录拖放，提供商替身校验实际消息。"
+    "coverage": "已修复，源码 Electron 回归和免安装预览资源核验通过。源码 Electron 使用文件匹配图片与目录拖放，提供商替身校验实际消息。"
   },
   {
     "id": "BUG-CALL-AI-TURN-FAILURE-RETRY",
     "title": "呼叫AI失败提示脱离消息，失败提示词难以恢复",
-    "status": "已修复，源码 Electron 回归和免安装预览资源核验通过",
+    "status": "verified",
     "cause": "请求失败使用输入框上方的共用错误状态，且部分提交错误删除用户气泡。",
     "fix": "在助手条目呈现恢复提示，保留用户气泡并提供手动回填。",
     "cases": [
       "TX-136"
     ],
-    "coverage": "源码 Electron 模拟带思考增量的限流错误，检查错误位置、原文回填和发送边界。"
+    "coverage": "已修复，源码 Electron 回归和免安装预览资源核验通过。源码 Electron 模拟带思考增量的限流错误，检查错误位置、原文回填和发送边界。"
   },
   {
     "id": "BUG-CALL-AI-CONTEXT-PROJECT-AND-POWERSHELL",
     "title": "内置 context-mode 工具调用缺少项目适配器，隔离 PATH 无法找到 Windows PowerShell",
-    "status": "已修复，源码回归与免安装预览资源核验通过",
+    "status": "verified",
     "cause": "context-mode 2.1.6 在调用时解析项目适配器，启动只传入口脚本。最小 PATH 也未包含系统 PowerShell 目录。",
     "fix": "为内置 MCP 指定适配器，并在 Windows 上仅给内置服务加入系统 PowerShell 目录。资料位于 Git 工作树时，使用独立的系统临时工作目录并在断开连接后回收。",
-    "cases": ["TX-136"],
-    "coverage": "call-ai 分组的源码 Electron 回归审批 PowerShell 并断言实际 MCP 返回、执行目录及回收。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复，源码回归与免安装预览资源核验通过。call-ai 分组的源码 Electron 回归审批 PowerShell 并断言实际 MCP 返回、执行目录及回收。"
   },
   {
     "id": "BUG-CALL-AI-CJK-STRONG",
     "title": "中文粗体内容以书名号开头时，紧跟汉字的星号显示为原文",
-    "status": "已修复，源码回归与免安装预览资源核验通过",
+    "status": "verified",
     "cause": "按照 CommonMark 分隔符规则，夹在汉字和标点间的星号无法开启粗体。",
     "fix": "呼叫AI专用 Marked 实例在这一开头边界复用默认粗体分词规则，并为前一字符提供空白上下文。",
-    "cases": ["TX-136"],
-    "coverage": "call-ai 分组的源码 Electron 回归检查实际 strong 元素、行内代码原文及现有 HTML 清理。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复，源码回归与免安装预览资源核验通过。call-ai 分组的源码 Electron 回归检查实际 strong 元素、行内代码原文及现有 HTML 清理。"
   },
   {
     "id": "BUG-CALL-AI-MODEL-PLACEHOLDER-OPTION",
     "title": "呼叫AI模型列表允许选择配置提示",
-    "status": "已修复，源码回归与免安装预览资源核验通过",
+    "status": "verified",
     "cause": "配置提示以空值 option 与提供商模型一同渲染，用户可在有模型时选中空值。",
     "fix": "选项仅使用提供商模型，空列表时禁用选择控件并在控件上显示配置提示。",
-    "cases": ["TX-136"],
-    "coverage": "呼叫AI源码 Electron 回归检查已配置模型可选以及空值选项缺失，归入 call-ai 分组。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复，源码回归与免安装预览资源核验通过。呼叫AI源码 Electron 回归检查已配置模型可选以及空值选项缺失，归入 call-ai 分组。"
   },
   {
     "id": "BUG-CALL-AI-DEEPSEEK-VIRTUAL-IP",
     "title": "代理为 DeepSeek 官方域名返回虚拟 IP 时网页搜索与抓取失败",
-    "status": "已修复，源码回归、无密钥连通探测与免安装预览资源核验通过，真实账号待验收",
+    "status": "verified",
     "cause": "官方固定工具端点复用通用网页连接的公网 DNS 校验，系统返回 198.18.0.0/15 虚拟地址时在 TLS 请求前被拒绝。",
     "fix": "DeepSeek 与 Brave 使用统一的固定端点登记和请求入口，以系统 DNS 连接并验证服务证书。共用层拒绝重定向，通用网页逐跳校验公网地址且不携带 API 凭据。",
-    "cases": ["TX-136"],
-    "coverage": "单测模拟虚拟地址并验证 DeepSeek、Brave 和通用网页各自的连接边界；源码 Electron 覆盖同一会话关闭搜索后重新开启并调用两个 DeepSeek 端点。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复，源码回归、无密钥连通探测与免安装预览资源核验通过，真实账号待验收。单测模拟虚拟地址并验证 DeepSeek、Brave 和通用网页各自的连接边界；源码 Electron 覆盖同一会话关闭搜索后重新开启并调用两个 DeepSeek 端点。"
   },
   {
     "id": "BUG-CALL-AI-IMAGE-MATCH",
     "title": "图片无法触发呼叫AI匹配指令",
-    "status": "已修复，源码回归与免安装预览资源核验通过",
+    "status": "verified",
     "cause": "内置清单缺少 img 匹配规则，呼叫AI也未将该载荷转换为图片附件。",
     "fix": "注册图片匹配，选中图片先进入附件区，点击发送后按模型能力和大小限制提交。",
-    "cases": ["TX-136"],
-    "coverage": "源码 Electron 验证超级面板图片搜索、启动与附件提交，提供商替身校验收到图片内容。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复，源码回归与免安装预览资源核验通过。源码 Electron 验证超级面板图片搜索、启动与附件提交，提供商替身校验收到图片内容。"
   },
   {
     "id": "BUG-CALL-AI-REASONING-AND-ARTIFACTS",
     "title": "呼叫AI多轮工具往返产生重复思考条目，产物路径无法直接打开",
-    "status": "已修复，源码回归与免安装预览资源核验通过，实际系统关联软件待手动验收",
+    "status": "verified",
     "cause": "聊天把每次模型请求都显示为新消息，结果产物只渲染完整路径文本。",
     "fix": "没有新内容时复用同一个思考条目。成功生成的文件登记会话链接，以文件名打开并支持在文件夹中定位。",
-    "cases": ["TX-136"],
-    "coverage": "源码 Electron 覆盖多轮思考合并、展开状态、单文件和批量产物、脚本结果、系统操作路由及未登记路径拒绝。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复，源码回归与免安装预览资源核验通过，实际系统关联软件待手动验收。源码 Electron 覆盖多轮思考合并、展开状态、单文件和批量产物、脚本结果、系统操作路由及未登记路径拒绝。"
   },
   {
     "id": "BUG-CALL-AI-WEB-APPROVAL-AND-CHAT",
     "title": "呼叫AI网页工具重复审批、格式错误打断检索且内部工具往返误触 40 步上限",
-    "status": "已修复；源码回归与免安装预览资源核验通过，真实账号和其他 Windows 外观组合待验收",
+    "status": "verified",
     "cause": "已启用网页工具沿用通用审批，DeepSeek 网页响应和模型参数直接解析 JSON，单次任务将每次模型请求计入 40 步。模型和权限下拉沿用系统选单，聊天正文缺少编辑右键菜单。",
     "fix": "按发送时的开关授权内置搜索与抓取。格式异常作为工具错误交给模型，取消 40 步计数。统一下拉强调色和圆角，独立排布审批操作区，右侧展示用户气泡并支持右键复制与粘贴。",
-    "cases": ["TX-136"],
-    "coverage": "呼叫AI单测及源码 Electron 回归覆盖官方接口、格式错误、工具审批、完全权限门控、超过 40 次工具往返、下拉主题、聊天布局和右键操作。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复；源码回归与免安装预览资源核验通过，真实账号和其他 Windows 外观组合待验收。呼叫AI单测及源码 Electron 回归覆盖官方接口、格式错误、工具审批、完全权限门控、超过 40 次工具往返、下拉主题、聊天布局和右键操作。"
   },
   {
     "id": "BUG-CALL-AI-COMPOSER-WEB-OPT-IN",
     "title": "呼叫AI底部布局松散、设置主题色失配且网页工具默认可用",
-    "status": "已修复；源码回归与免安装预览资源核验通过，真实提供商待验收",
+    "status": "verified",
     "cause": "结果目录和键盘提示占用独立空间，设置页通过 IPC 覆盖通用主题色，网页工具注册未读取聊天窗授权。",
     "fix": "结果目录并入图标工具栏，统一居中的添加按钮和应用主题色。主进程按明确开关注册网页能力，直连 DeepSeek 时调用固定官方接口。",
-    "cases": ["TX-136"],
-    "coverage": "源码 Electron 验证图标、按钮对齐及主题、默认关闭与重新关闭、第三方 MCP 门控和提供商路由。单测校验 DeepSeek POST、Bearer 鉴权、Markdown 和重定向拒绝。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复；源码回归与免安装预览资源核验通过，真实提供商待验收。源码 Electron 验证图标、按钮对齐及主题、默认关闭与重新关闭、第三方 MCP 门控和提供商路由。单测校验 DeepSeek POST、Bearer 鉴权、Markdown 和重定向拒绝。"
   },
   {
     "id": "BUG-CALL-AI-DESKTOP-AND-CHROME",
     "title": "呼叫AI桌面文件创建走多轮终端试错且标题栏和列表布局失准",
-    "status": "已修复；源码回归与免安装预览资源核验通过",
+    "status": "verified",
     "cause": "隔离进程的 HOME 指向临时目录，文件工具仅支持单项写入。标题栏沿用工具插件总图标，Markdown 列表缺少内缩进，两个管理组分别按按钮内容计算宽度。",
     "fix": "系统桌面路径与批量原生文件工具共用一次预检和审批；标题栏使用专属图标，列表缩进并统一管理按钮网格与系统强调色。",
-    "cases": ["TX-136"],
-    "coverage": "源码 Electron 一次批准创建五个隔离桌面空文件，覆盖中文路径、Markdown 列表缩进、专属标题栏图标、附件和管理按钮对齐。"
+    "cases": [
+      "TX-136"
+    ],
+    "coverage": "已修复；源码回归与免安装预览资源核验通过。源码 Electron 一次批准创建五个隔离桌面空文件，覆盖中文路径、Markdown 列表缩进、专属标题栏图标、附件和管理按钮对齐。"
   },
   {
     "id": "BUG-PREVIEW-LARGE-RUNTIME-GLOB",
     "title": "新增内置运行时与MCP依赖后免安装预览同步规则超过长度上限",
-    "status": "已修复；长目录树归档回归及固定免安装预览资源核验通过",
+    "status": "verified",
     "cause": "预览归档将资源与新增SDK逐文件拼入minimatch展开规则，数千条路径超过匹配器上限，替换现有预览前中止。",
     "fix": "resources及内置媒体、MCP和context-mode依赖按完整目录树展开，保留其余原生文件的精确规则与资料快照。",
-    "cases": ["TX-135"],
-    "coverage": "portablePreviewResources新增900个长路径的实际ASAR归档与物理展开检查，mediaRuntimeDependencies及其余资源核验相邻回归通过。"
+    "cases": [
+      "TX-135"
+    ],
+    "coverage": "已修复；长目录树归档回归及固定免安装预览资源核验通过。portablePreviewResources新增900个长路径的实际ASAR归档与物理展开检查，mediaRuntimeDependencies及其余资源核验相邻回归通过。"
   },
   {
     "id": "BUG-PRESENTATION-OVERLAY-TERMINAL-PREVIEW",
     "title": "覆盖全片结尾的注释、按键与字幕在预览终点提前消失",
+    "status": "verified",
     "cause": "屏幕及相机保留末帧，其他叠加层仍用最终端点进行左闭右开过滤；预览又把时间四舍五入，亚毫秒范围会被提前过滤。",
     "fix": "全部预览图层共用末片内部取样，字幕和注释保留亚毫秒精度；内部切口及较短片段保持原边界，不改写模型。",
-    "status": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致",
     "cases": [
       "TX-134"
     ],
-    "coverage": "TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
+    "coverage": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致。TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-DRAG-CURSOR-FLICKER",
     "title": "项目重开后拖动游标时系统指针样式竞争闪烁",
+    "status": "verified",
     "cause": "游标和关键帧的mousemove effect依赖不断变化的时间轴对象，每次更新清空并重设body光标；子控件光标也能覆盖body继承值。",
     "fix": "共享手势光标hook只随开始/结束建立样式，整个文档使用原生横向调整指针；松开、Escape、失焦、系统取消与卸载均回收。",
-    "status": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致",
     "cases": [
       "TX-134"
     ],
-    "coverage": "TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
+    "coverage": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致。TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-TIMELINE-SELECTION-CONTRAST",
     "title": "变焦、注释等片段选中态强调不足",
+    "status": "verified",
     "cause": "变焦选中只有细边框，其他片段边框与底色接近，手柄仅在悬停时出现，缩略图或波形可能覆盖内阴影。",
     "fix": "所有片段共享覆盖内容的对比选区环，明暗主题使用独立对比色；选中持续显示两端手柄。",
-    "status": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致",
     "cases": [
       "TX-134"
     ],
-    "coverage": "TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
+    "coverage": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致。TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-MASK-ROUNDNESS-VISIBILITY",
     "title": "圆形和手绘遮罩仍显示无效圆角滑条",
+    "status": "verified",
     "cause": "圆角可见条件只判断注释类型，未判断遮罩形状。",
     "fix": "仅矩形遮罩与图片显示共享圆角控件；切换形状保留已有值。",
-    "status": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致",
     "cases": [
       "TX-134"
     ],
-    "coverage": "TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
+    "coverage": "已修复；完整876项单测、36项相关单测及四项源码专项通过，四种导出组合终点像素一致；免安装预览已同步，原资料目录保持一致。TX-134：三类遮罩条件、原值保留及撤销重做；明暗选区环与手柄；注释/按键/字幕终点与短片段/内部切口；两次重开后原生指针样式身份及松开/失焦/Escape回收；标准/现代与WebGL/WebGPU尾部输出像素。其他DPI、多屏和系统自定义鼠标观感待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-DIAGNOSTIC-AUDIO-NOISE",
     "title": "声音同步参考把背景非静音误判为测试脉冲，出现固定搜索窗口偏差",
+    "status": "verified",
     "cause": "独立参考客户端和伴随PCM都只寻找绝对振幅超过0.003的首个采样；背景声或提示音可能在搜索窗口起点直接满足条件，产生约150ms误差。",
     "fix": "改用31ms相位编码短音、同样差分与分段正交匹配，并要求完整编码覆盖，防止相位相消和半段误匹配；参考仍取实际WASAPI采样QPC。真实专项加入440Hz背景声阳性对照，负向单测拒绝普通音、同频未编码声音、脉冲噪声及半段短音。",
-    "status": "已修复；20项相关单测及带持续背景声的两轮真实同步回归通过，最大声音定位误差约0.019ms",
     "cases": [
       "TX-131"
     ],
-    "coverage": "presentationDiagnosticTone核验带背景、增益、反相、搜索范围和原生/脚本一致性；presentation-synchronization验证独立WASAPI实际QPC、双音轨匹配及暂停恢复。"
+    "coverage": "已修复；20项相关单测及带持续背景声的两轮真实同步回归通过，最大声音定位误差约0.019ms。presentationDiagnosticTone核验带背景、增益、反相、搜索范围和原生/脚本一致性；presentation-synchronization验证独立WASAPI实际QPC、双音轨匹配及暂停恢复。"
   },
   {
     "id": "BUG-PRESENTATION-SOURCE-SERVERS-READINESS",
     "title": "源码验收只等待设置服务，不能保证录屏工具服务已经就绪",
+    "status": "verified",
     "cause": "三项源码服务顺序启动，原就绪URL只指向先监听的设置端口，首次设置页也沿用默认5秒等待；控制条窗口创建不等同于正文可用，初始化日志此前在正文出现后才开始记录。",
     "fix": "工具服务在Vite页面回退之前提供三服务共同就绪接口，启动Electron前核验JSON响应和全部来源；首次设置页、宿主和控制条均使用明确的30秒正文就绪期限。从页面创建起记录初始化错误，连续全新隔离数据冷启动检查实际可操作正文。",
-    "status": "已修复；共同就绪、连续三次冷启动及随后两轮全新资料同步采集均通过",
     "cases": [
       "TX-131"
     ],
-    "coverage": "presentation-startup核验共同就绪响应与三个来源实际HTTP状态，再连续三次从真实宿主入口打开控制条；不以窗口URL或创建回执代替正文就绪。"
+    "coverage": "已修复；共同就绪、连续三次冷启动及随后两轮全新资料同步采集均通过。presentation-startup核验共同就绪响应与三个来源实际HTTP状态，再连续三次从真实宿主入口打开控制条；不以窗口URL或创建回执代替正文就绪。"
   },
   {
     "id": "BUG-PRESENTATION-FLOATING-CAMERA-NOT-SHOWN",
     "title": "悬浮预览显示已开启但没有实际预览窗",
+    "status": "verified",
     "cause": "宿主穿透能力接口只返回supported，漏掉预加载契约要求的success；渲染器将能力持续视为未知，因此不创建悬浮预览。此前回归只检查菜单状态而未检查实际窗口和视频帧。",
     "fix": "补齐能力响应成功标记，回归检查实际悬浮窗可见、视频时间前进、开关往返及关闭菜单后仍可见。",
-    "status": "已修复；实际悬浮窗及视频帧源码专项通过，预览已同步并保留312个原有资料和插件文件",
     "cases": [
       "TX-130"
     ],
-    "coverage": "presentation-camera-preview-tail分组的presentation-controls使用真实宿主和测试视频设备验证实际预览。其他DPI、多屏和驱动继续人工验收。"
+    "coverage": "已修复；实际悬浮窗及视频帧源码专项通过，预览已同步并保留312个原有资料和插件文件。presentation-camera-preview-tail分组的presentation-controls使用真实宿主和测试视频设备验证实际预览。其他DPI、多屏和驱动继续人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-CAMERA-FINAL-PREVIEW-FRAME",
     "title": "屏幕停在全片最后一帧时摄像头提前消失",
+    "status": "verified",
     "cause": "预览主视频在最终端点保留末片画面，相机却直接按左闭右开的结束边界隐藏；用户最近三组原文件和已保存项目的两路起止及帧数一致。",
     "fix": "只在全片最终端点将相机取样移入末帧，与屏幕一致；相机可见性及媒体同步使用同一取样，内部切口、较短素材、空片段和独立时间轴保持原边界。",
-    "status": "已修复；相机EOF保留末帧、声音参考抗干扰与源码冷启动已完成本轮复核，20项相关单测及两轮实际同步通过",
     "cases": [
       "TX-130"
     ],
-    "coverage": "presentationTimeline覆盖终点及不应延长的边界，presentation-synchronization增加全片终点实际相机可见性验证；硬件和共同捕获时钟继续核验实际文件。"
+    "coverage": "已修复；相机EOF保留末帧、声音参考抗干扰与源码冷启动已完成本轮复核，20项相关单测及两轮实际同步通过。presentationTimeline覆盖终点及不应延长的边界，presentation-synchronization增加全片终点实际相机可见性验证；硬件和共同捕获时钟继续核验实际文件。"
   },
   {
     "id": "BUG-PRESENTATION-HUD-PREVIEW-HINTS",
     "title": "录屏摄像头悬浮预览文案靠左且显示操作而非状态，控制条缺少统一悬停提示",
+    "status": "verified",
     "cause": "悬浮预览复用左对齐设备行并显示反向操作文案，录制前按钮仅提供原生title。",
     "fix": "悬浮预览使用文字居中的状态开关，图标对应开启或关闭；录制前控制条使用统一Tooltip，打开选项时抑制提示，保留按钮无障碍名称与弹层触发。",
-    "status": "已修复；源码专项、相邻单测和生产编译通过，预览已同步并保留261个原有资料和插件文件",
     "cases": [
       "TX-129"
     ],
-    "coverage": "presentation-hud-hints分组：presentation-controls检查十项提示、菜单互斥、文字几何居中及状态往返；相邻设备和录制流程继续执行。其他DPI、多屏及实际设备观感待人工验收。"
+    "coverage": "已修复；源码专项、相邻单测和生产编译通过，预览已同步并保留261个原有资料和插件文件。presentation-hud-hints分组：presentation-controls检查十项提示、菜单互斥、文字几何居中及状态往返；相邻设备和录制流程继续执行。其他DPI、多屏及实际设备观感待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-CONNECTION-GAP-IGNORED",
     "title": "变焦连接间隔仅保存界面值，实际镜头仍使用固定阈值",
+    "status": "verified",
     "cause": "最大间隔未传入共享场景取景函数，二维连接与三维插值仍分别使用固定1350ms。",
     "fix": "采用同一相邻片段空白判断，将项目最大间隔接入预览、二维/三维镜头、标准与现代导出以及原生逐帧轨迹；阈值包含等号，重叠和相接按零间隔处理。",
-    "status": "已修复；849项完整单测、边界专项及真实导出像素通过，预览已同步并保留241个原资料和插件文件",
     "cases": [
       "TX-128"
     ],
-    "coverage": "presentationRefinement检查1599/1600ms边界与二维/三维权重；presentation-visual-effects通过标准及现代实际输出像素验证阈值生效，presentation-zoom-camera验证三维镜头相邻行为。"
+    "coverage": "已修复；849项完整单测、边界专项及真实导出像素通过，预览已同步并保留241个原资料和插件文件。presentationRefinement检查1599/1600ms边界与二维/三维权重；presentation-visual-effects通过标准及现代实际输出像素验证阈值生效，presentation-zoom-camera验证三维镜头相邻行为。"
   },
   {
     "id": "BUG-PRESENTATION-KEYCAP-SIZE-COUPLING",
     "title": "键帽大小、字号与显示框相互制约，放大后又被框高度缩回",
+    "status": "verified",
     "cause": "字号和倍率独立放大绘制，再由固定宽高限制缩小；用户需要同时调三组大小参数，样式预设还会重置字号。",
     "fix": "旧字号和倍率折算为唯一键帽大小，文字与框同步缩放并保留组中心；预设不改变大小，删除独立字号宽高入口与键帽框角缩放，保留位置拖动和旋转。",
-    "status": "已修复；完整单测与大小/颜色/撤销重做源码专项通过，预览已同步并保留241个原资料和插件文件",
     "cases": [
       "TX-128"
     ],
-    "coverage": "presentationRefinement检查折算、放大和恢复及边界；presentation-visual-effects检查真实侧栏入口、一次撤销重做、颜色面板与保存重开。"
+    "coverage": "已修复；完整单测与大小/颜色/撤销重做源码专项通过，预览已同步并保留241个原资料和插件文件。presentationRefinement检查折算、放大和恢复及边界；presentation-visual-effects检查真实侧栏入口、一次撤销重做、颜色面板与保存重开。"
   },
   {
     "id": "BUG-PRESENTATION-MODIFIER-KEY-CAPTURE",
     "title": "单独按下Shift及其他修饰键没有录制响应，部分小键盘导航键图例缺失",
+    "status": "verified",
     "cause": "采集过滤了全部Shift、Ctrl、Alt、Meta键码且没有keyup状态处理；键帽表遗漏小键盘关闭NumLock后的导航名称。",
     "fix": "单独修饰键立即记录，左右按键独立追踪松开，修饰键长按去重；组合键补足首帧状态，暂停和关闭不新增记录，清理时解除keydown及keyup监听；补全导航图例并只在连接呈现中折叠相邻修饰前缀。",
-    "status": "已修复；844项完整单测及真实Windows按键源码专项通过，预览已同步并保留233个原资料和插件文件",
     "cases": [
       "TX-127"
     ],
-    "coverage": "presentationKeyboardCapture覆盖左右八类修饰键、组合键、松开、重置、重复及特殊按键；presentation-controls使用真实Windows按键注入核对控制条与保存遥测。"
+    "coverage": "已修复；844项完整单测及真实Windows按键源码专项通过，预览已同步并保留233个原资料和插件文件。presentationKeyboardCapture覆盖左右八类修饰键、组合键、松开、重置、重复及特殊按键；presentation-controls使用真实Windows按键注入核对控制条与保存遥测。"
   },
   {
     "id": "BUG-PRESENTATION-FULLSCREEN-GLOBAL-ERROR",
     "title": "全屏预览失败进入全局素材错误链，提示不消失并影响项目打开",
+    "status": "verified",
     "cause": "全屏仅调用嵌套页面requestFullscreen，拒绝后调用传入的素材错误处理器，误触发全局素材恢复。",
     "fix": "全屏失败使用可关闭、自动消失的局部提示；DOM被拒绝时回退受当前会话约束的宿主原生全屏，并在退出、换项目和服务销毁时恢复状态。",
-    "status": "已修复；全屏回退、局部失败、铺满正文及项目重开源码专项通过，预览已同步并保留233个原资料和插件文件",
     "cases": [
       "TX-127"
     ],
-    "coverage": "presentation-visual-effects强制拒绝DOM全屏后检查真实宿主原生全屏和Esc恢复，再拒绝两条路径检查局部提示与继续编辑；结果见本轮记录。"
+    "coverage": "已修复；全屏回退、局部失败、铺满正文及项目重开源码专项通过，预览已同步并保留233个原资料和插件文件。presentation-visual-effects强制拒绝DOM全屏后检查真实宿主原生全屏和Esc恢复，再拒绝两条路径检查局部提示与继续编辑；结果见本轮记录。"
   },
   {
     "id": "BUG-PRESENTATION-KEYBOARD-SLASH-DIRECTION",
     "title": "录制按键关闭斜线与其他关闭图标方向相反",
+    "status": "verified",
     "cause": "按键图标手工叠加了左下至右上的斜线，相邻关闭状态采用左上至右下。",
     "fix": "前景斜线和底色切口同步改为左上至右下。",
-    "status": "已修复；控制条斜线及原生录制源码专项通过，预览已同步并保留233个原资料和插件文件",
     "cases": [
       "TX-127"
     ],
-    "coverage": "presentation-controls检查实际控制条关闭斜线与相邻录制流程，结果见本轮记录。"
+    "coverage": "已修复；控制条斜线及原生录制源码专项通过，预览已同步并保留233个原资料和插件文件。presentation-controls检查实际控制条关闭斜线与相邻录制流程，结果见本轮记录。"
   },
   {
     "id": "BUG-PRESENTATION-PREVIEW-KEYBOARD-VISUALS",
     "title": "演示预览隐藏编辑鼠标，按键关闭无斜线、空格不可见和键帽裁切覆盖",
+    "status": "verified",
     "cause": "预览主动隐藏系统鼠标；按键以普通文本绘制并裁剪显示框，片段尾边界为闭区间，输入连接直接写入累积文本。",
     "fix": "编辑鼠标独立可见，录制关闭显示斜线；实体键帽共享预览导出绘制器，显式空格图例，左闭右开时间区间及按轨解析连接组，用户控制尺寸和连接间隔。",
-    "status": "已修复；完整832项单测和4项相关源码专项分批通过，标准/现代导出在WebGL/WebGPU验证通过；预览已同步并保留221个原资料和插件文件",
     "cases": [
       "TX-126"
     ],
-    "coverage": "presentation-visual-effects及presentation-controls覆盖真实宿主、原生按键采集、全屏、键帽、手绘撤销重做、保存恢复与输出像素；当前结果和未验收边界见2026-11-08维护记录。"
+    "coverage": "已修复；完整832项单测和4项相关源码专项分批通过，标准/现代导出在WebGL/WebGPU验证通过；预览已同步并保留221个原资料和插件文件。presentation-visual-effects及presentation-controls覆盖真实宿主、原生按键采集、全屏、键帽、手绘撤销重做、保存恢复与输出像素；当前结果和未验收边界见2026-11-08维护记录。"
   },
   {
     "id": "BUG-RENAME-STATUS-SEQUENCE-ALIGNMENT",
     "title": "重命名叉号不居中，序号箭头及下拉文字不协调，插入卡片拥挤",
-    "status": "已修复；26项相关单测和最终源码专项通过，预览已同步并保留431个原有资料和插件文件",
+    "status": "verified",
     "cause": "状态使用字体叉号受字面框和基线影响；数字双箭头与原生下拉箭头几何/字体不同；序号卡片采用双层边框和紧缩的纵向标签布局。",
     "fix": "状态和移除改用居中SVG；两页共用横向序号参数行，统一数值/下拉的字体和箭头列，移除外框并增加行距与中列宽度。",
     "cases": [
       "TX-114"
     ],
-    "coverage": "rename-interactions源码E2E覆盖中文序号实际预览、数值/下拉字体和箭头列对齐、错误及行尾图标居中、640px实际宿主布局与明暗截图；其他DPI及最终视觉手感保留人工验收。"
+    "coverage": "已修复；26项相关单测和最终源码专项通过，预览已同步并保留431个原有资料和插件文件。rename-interactions源码E2E覆盖中文序号实际预览、数值/下拉字体和箭头列对齐、错误及行尾图标居中、640px实际宿主布局与明暗截图；其他DPI及最终视觉手感保留人工验收。"
   },
   {
     "id": "BUG-RENAME-TABS-EDITOR-PREVIEW",
     "title": "重命名标签叠加旧规则、多行编辑缺失、控件裁切错位及预览跳闪",
-    "status": "已修复；30项相关单测及最终重命名源码E2E通过，预览已同步并保留425个原有资料和插件文件",
+    "status": "verified",
     "cause": "所有持久化规则同时参与计算且覆盖名称共用；手动页只有说明没有编辑框；清理复选框位于legend，查找方式限宽29px，数字框使用原生白底微调；重算清空数组并卸载列表导致闪烁及滚动位置丢失。",
     "fix": "按当前顶层标签构建独立规则，保留各页参数，旧删除字符不参与计算；手动和智能名称隔离，补多行输入与粘贴应用；清理标题移入框内，展开查找方式宽度，统一主题微调按钮并压紧插入页；重算保留列表及滚动节点并关闭虚拟区自动锚定，清空改用垃圾桶。",
     "cases": [
       "TX-113"
     ],
-    "coverage": "rename-interactions分组：规则独立与清理叠加、80文件真实键入/剪贴板多行、外部目标冲突阻止、执行和撤销、刷新节点/滚动稳定及明暗正文截图；相邻生命周期回归。其他DPI和最终观感保留人工验收。"
+    "coverage": "已修复；30项相关单测及最终重命名源码E2E通过，预览已同步并保留425个原有资料和插件文件。rename-interactions分组：规则独立与清理叠加、80文件真实键入/剪贴板多行、外部目标冲突阻止、执行和撤销、刷新节点/滚动稳定及明暗正文截图；相邻生命周期回归。其他DPI和最终观感保留人工验收。"
   },
   {
     "id": "BUG-TEMPORARY-RESIDENT-TOOL-SWITCH",
     "title": "打开其他子组件导致临时常驻工具关闭或正文空白",
-    "status": "已修复；17项单测及最终三项源码联合回归通过，预览已同步并保留493个现有资料和插件文件",
+    "status": "verified",
     "cause": "独立单例仅按system插件路径匹配，其他工具指令进入常驻正文并触发卸载；路径级重入记录被其他会话覆盖或移除，隐藏窗口只focus不能恢复显示。",
     "fix": "内置工具独立窗口按路径及功能匹配，正文各自保存重入记录；同功能文本重入恢复原会话，不同功能创建新页面，隐藏重入先显示。独立窗口关闭时取消延迟聚焦，回调只访问所属存活正文。",
     "cases": [
       "TX-109"
     ],
-    "coverage": "temporary-residency-switch验证独立及嵌入入口、其他工具切换退出、原WebContents及显示树/正文/内部筛选保留、隐藏及最小化恢复、取消常驻只释放所属页；相邻插件单例及工具资源清理通过，其他DPI和多屏保留人工验收。"
+    "coverage": "已修复；17项单测及最终三项源码联合回归通过，预览已同步并保留493个现有资料和插件文件。temporary-residency-switch验证独立及嵌入入口、其他工具切换退出、原WebContents及显示树/正文/内部筛选保留、隐藏及最小化恢复、取消常驻只释放所属页；相邻插件单例及工具资源清理通过，其他DPI和多屏保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-SYNCHRONIZED-CAPTURE",
     "title": "演示录制摄像头首尾错位、设备串行启动、双音轨需手动分离及名称遮挡",
-    "status": "2026-11-05已修复；5项源码E2E与42项相关单测通过，免安装预览已同步并保留423个现有资料/插件文件",
+    "status": "verified",
     "cause": "WGC无指针捕获与浏览器相机首包归零不共用实际采集时钟，文件长度差只能对齐长度；同步Shell查询、固定激活等待和控制条退场动画增加启动延迟。准备后静态窗口不再推帧还会生成空录制。",
     "fix": "Windows画面、MediaFrameReader相机、WASAPI双音轨及键鼠共用QPC/明确起止暂停边界；视频有界队列独立编码、音频样本精确切片。设备并行准备，移除启动Shell查询和固定等待及控制条退场等待。静态窗口补最新帧在开始/恢复边界衔接，静态控制项与内容同步回归已通过。",
     "cases": [
       "TX-108",
       "TX-112"
     ],
-    "coverage": "TX-108/112及presentation-recorder/editing分组。最终5项源码E2E通过静态窗口、真实摄像头、指针阳性对照、完整录制预览编辑导出和内容时钟（参考源相机/画面0帧差、双音轨最大约0.027ms、UI冷启动约1.661s），42项相关单测通过。真实驱动长期行为、多屏与DPI保留设备边界，详情见2026-11-05记录。"
+    "coverage": "2026-11-05已修复；5项源码E2E与42项相关单测通过，免安装预览已同步并保留423个现有资料/插件文件。TX-108/112及presentation-recorder/editing分组。最终5项源码E2E通过静态窗口、真实摄像头、指针阳性对照、完整录制预览编辑导出和内容时钟（参考源相机/画面0帧差、双音轨最大约0.027ms、UI冷启动约1.661s），42项相关单测通过。真实驱动长期行为、多屏与DPI保留设备边界，详情见2026-11-05记录。"
   },
   {
     "id": "BUG-PRESENTATION-MEDIA-TIMELINE-REPAIRS",
     "title": "摄像头时长及主素材状态错误，删除仅隐藏或被自动保存重建，轨道检查器交互分散",
-    "status": "已修复；765项单测、4类源码E2E及最终录制/轨道复测通过，预览已同步并保留496个现有资料和插件文件",
+    "status": "verified",
     "cause": "摄像头优先使用未写时长的MP4，复用主素材保存入口并在异步发布时清空项目路径；原始库删除只存隐藏路径，当前项目删除后仍有自动保存；原音轨被标为禁用，检查器和时间轴标尺未统一。预览播放链异步初始化前的跳转也会被静默丢弃。",
     "fix": "独立保存附属素材、冻结停止时钟并优先补齐WebM时长；按素材时长显示人像；库内删除进入回收站，项目删除退役保存队列；应用窗口直接捕获，统一音频和摄像头检查器，按键固定侧栏及五组样式，限定圆角种类，固定刻度和游标时间并增加横向滚动条。",
     "cases": [
       "TX-107"
     ],
-    "coverage": "TX-107与presentation-editing分组覆盖实际视频窗口/摄像头时长、预览和导出、音频淡入淡出实际采样、按键与图片像素、摄像头分割重开、刻度和游标固定、横向滚动、回收站及项目不重建；最终证据与设备边界见本轮维护记录。"
+    "coverage": "已修复；765项单测、4类源码E2E及最终录制/轨道复测通过，预览已同步并保留496个现有资料和插件文件。TX-107与presentation-editing分组覆盖实际视频窗口/摄像头时长、预览和导出、音频淡入淡出实际采样、按键与图片像素、摄像头分割重开、刻度和游标固定、横向滚动、回收站及项目不重建；最终证据与设备边界见本轮维护记录。"
   },
   {
     "id": "BUG-PRESENTATION-INDEPENDENT-TRACKS",
     "title": "录制声音与人像无法独立编辑，缺少按键轨道和场景注释",
-    "status": "已实现；763项单测和3项源码流程通过，预览同步保留438个现有资料和插件文件，原生硬件组合待人工验收",
+    "status": "verified",
     "cause": "原音频行只映射视频片段；人像仅作为全局叠加设置，没有素材片段及独立时间起点。",
     "fix": "将声音分离为带源起点、速度和淡入淡出的音频片段；人像保存独立片段并共享预览导出时间映射；按键会话采集生成注释片段；聚焦、马赛克和强度模糊共用导出渲染链。",
     "cases": [
       "TX-106"
     ],
-    "coverage": "presentationTimeline与presentation-tracks验证独立起点、分割、项目重开、按键生成、WebAudio实际采样及聚焦/马赛克/模糊像素。原生键盘、输入法与其他DPI保留人工验收。"
+    "coverage": "已实现；763项单测和3项源码流程通过，预览同步保留438个现有资料和插件文件，原生硬件组合待人工验收。presentationTimeline与presentation-tracks验证独立起点、分割、项目重开、按键生成、WebAudio实际采样及聚焦/马赛克/模糊像素。原生键盘、输入法与其他DPI保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-AUDIO-AND-EDITING",
     "title": "演示编辑器原始音轨默认隐藏，人像尺寸与裁剪受限",
-    "status": "已修复；760项单测与三项源码流程通过，预览已同步并保留415个现有资料和插件文件",
+    "status": "verified",
     "cause": "原始音轨受缺省false的片段标志控制，旧偏好仍保存专注参数；人像只有宽度入口，旧裁剪仅有四条细边和多重留白。",
     "fix": "恢复原始音轨默认可见并提供显式隐藏恢复；旧默认升级平滑；底部高级折叠与顶部重置，比例及独立人像尺寸，独立背景圆角，八向和移动框选裁剪。",
     "cases": [
       "TX-105"
     ],
-    "coverage": "presentationSettings覆盖偏好、可见性和裁剪几何；presentation-import覆盖双音轨显示/隐藏、非静音实际导出、独立圆角像素、人像尺寸与裁剪交互，presentation-recorder复用真实录制导出和退出回收。最终结果与边界见当轮记录。"
+    "coverage": "已修复；760项单测与三项源码流程通过，预览已同步并保留415个现有资料和插件文件。presentationSettings覆盖偏好、可见性和裁剪几何；presentation-import覆盖双音轨显示/隐藏、非静音实际导出、独立圆角像素、人像尺寸与裁剪交互，presentation-recorder复用真实录制导出和退出回收。最终结果与边界见当轮记录。"
   },
   {
     "id": "BUG-PRESENTATION-SETTINGS-ORDER",
     "title": "演示编辑器高级选项穿插普通内容，摄像头仅支持固定位置",
-    "status": "已修复；755项单测及3项源码E2E通过，免安装预览已同步，382个现有资料和插件文件保留",
+    "status": "verified",
     "cause": "各设置页就地插入高级控件，动态效果分类重复承载编辑参数；预览人像禁用指针事件，项目归一化强制套用整套运动预设。",
     "fix": "设置按任务归位，高级选项集中到底部；预览拖放使用既有自由位置及保存导出链，取消回滚、边界钳制；仅补缺失运动参数，保留独立选择。",
     "cases": [
       "TX-104"
     ],
-    "coverage": "presentationSettings四项覆盖缺省、参数保留、旧经典退役及自由坐标导出准备；presentation-import验证通用和缩放设置、普通高级顺序、真实预览拖放/边界/取消、100%圆角及项目重开；presentation-recorder验证实际录制、导出及回收，local-tutorial验证更新正文与资料保留。其他DPI、多屏、摄像头设备和触控保留人工边界。"
+    "coverage": "已修复；755项单测及3项源码E2E通过，免安装预览已同步，382个现有资料和插件文件保留。presentationSettings四项覆盖缺省、参数保留、旧经典退役及自由坐标导出准备；presentation-import验证通用和缩放设置、普通高级顺序、真实预览拖放/边界/取消、100%圆角及项目重开；presentation-recorder验证实际录制、导出及回收，local-tutorial验证更新正文与资料保留。其他DPI、多屏、摄像头设备和触控保留人工边界。"
   },
   {
     "id": "BUG-IDLE-INPUT-RETENTION",
     "title": "会话结束后宿主启动参数与上次匹配内存副本长期保留，低于预算仍压缩工作集",
-    "status": "已修复；751项单测与6项源码专项通过，大输入引用清零，重开未见明显退化；整体私有提交仍保留限制",
+    "status": "verified",
     "cause": "两处启动参数及上次匹配缓存没有闲置释放边界，初始化还会提前读取匹配正文；原策略不判断当前工作集是否已达标。",
     "fix": "完整闲置后解除启动输入与已保存匹配引用，匹配按需读取；异步启动纳入活动保护，数据库失败保留唯一副本；工作集低于100MB时跳过冷页回收，并将真实释放、任务安全和重开速度联合纳入规范。",
     "cases": [
       "TX-98"
     ],
-    "coverage": "idleMemoryReclaimer覆盖低于预算时仍解除引用且不启动辅助进程、同步完成解除引用及活动保护；idle-memory验证16MiB连续输入、必要任务保护、35/65秒引用清零、持久匹配恢复及设置重开中位数。idle-input-state覆盖1MiB数据库上限真实失败和无页面启动等待，最终结果见当轮记录。"
+    "coverage": "已修复；751项单测与6项源码专项通过，大输入引用清零，重开未见明显退化；整体私有提交仍保留限制。idleMemoryReclaimer覆盖低于预算时仍解除引用且不启动辅助进程、同步完成解除引用及活动保护；idle-memory验证16MiB连续输入、必要任务保护、35/65秒引用清零、持久匹配恢复及设置重开中位数。idle-input-state覆盖1MiB数据库上限真实失败和无页面启动等待，最终结果见当轮记录。"
   },
   {
     "id": "BUG-ANNOTATION-SECONDARY-STATE-FONT",
     "title": "标记工具共用配色笔触，文字二级选项无法调整真实字号",
-    "status": "已修复；8类工具独立参数、16/24/36字号及真实36px导出通过，预览已更新且资料插件保留",
+    "status": "verified",
     "cause": "普通工具共用penColor及隐藏笔触值，文字仍显示笔触圆点而真正font-size隐藏且固定24，切换工具互相覆盖参数。",
     "fix": "按工具建立本次窗口独立参数，切换恢复颜色/笔触/字号；文字改用16/24/36像素的A图标，编辑期间保持焦点并同步输入与导出，马赛克参数独立保留。",
     "cases": [
       "TX-103",
       "TX-102"
     ],
-    "coverage": "image-annotation-interactions实际分别设置并切回8类工具，验证配色及笔触/字号恢复；文字图标、编辑字号、缩放、焦点、最终36px字形、复制与相邻标记流程。参数记忆仅属当前独立窗口，不新增持久配置；其他DPI、多屏及触控笔保留人工验收。"
+    "coverage": "已修复；8类工具独立参数、16/24/36字号及真实36px导出通过，预览已更新且资料插件保留。image-annotation-interactions实际分别设置并切回8类工具，验证配色及笔触/字号恢复；文字图标、编辑字号、缩放、焦点、最终36px字形、复制与相邻标记流程。参数记忆仅属当前独立窗口，不新增持久配置；其他DPI、多屏及触控笔保留人工验收。"
   },
   {
     "id": "BUG-MOSAIC-SECONDARY-OPTIONS-TEXT",
     "title": "图片马赛克二级浓度仍用文字下拉框，缺少主次工具分隔",
-    "status": "已图标化；默认/窄窗口及实际绘制源码专项通过，预览已更新且资料插件保留",
+    "status": "verified",
     "cause": "上一轮仅将模式和半径图标化，浓度沿用普通表单；通用divider被隐藏，主标记与二级参数混在一起。",
     "fix": "模式改用截图式轨迹/矩形，三种棋盘格直接选择浓度，半径保留大小圆点；所有控件只显示图标并提供提示及无障碍名称，参数区左侧附着浅灰竖线，内部按组细分隔。",
     "cases": [
       "TX-102",
       "TX-101"
     ],
-    "coverage": "复用image-annotation-interactions验证图标选择、无可见文字/下拉框、浅色竖线、默认与窄窗口及原有绘制路径；最终执行与预览状态见mosaic-option-icons记录。"
+    "coverage": "已图标化；默认/窄窗口及实际绘制源码专项通过，预览已更新且资料插件保留。复用image-annotation-interactions验证图标选择、无可见文字/下拉框、浅色竖线、默认与窄窗口及原有绘制路径；最终执行与预览状态见mosaic-option-icons记录。"
   },
   {
     "id": "BUG-IMAGE-ANNOTATION-INTERACTIONS",
     "title": "图片箭头、马赛克与文字输入交互仍未对齐截图",
-    "status": "已对齐；9项单测、3项源码E2E及输入法/尖尾补验通过，预览已更新且资料插件保留",
+    "status": "verified",
     "cause": "旧箭头由直线及三角形构成，马赛克只填充离散落点网格且绑定普通笔触大小；文字框使用固定宽度和深色底，颜色和缩放未关联落点。",
     "fix": "沿用截图的渐宽箭身和内凹机翼头，尾端按用户要求收为单一尖点；原图低分辨率采样按连续笔刷或矩形并集显示，浓度和半径独立，圆圈准星独立于导出；文字框透明且颜色、位置、字号同步，编辑改色保留焦点，输入法候选不提前提交或退出。",
     "cases": [
       "TX-101",
       "TX-100"
     ],
-    "coverage": "annotations专项及既有tools-polish验证，最终执行与预览状态见本轮image-annotation-interactions记录；其他DPI、多屏和触控笔待人工验收。"
+    "coverage": "已对齐；9项单测、3项源码E2E及输入法/尖尾补验通过，预览已更新且资料插件保留。annotations专项及既有tools-polish验证，最终执行与预览状态见本轮image-annotation-interactions记录；其他DPI、多屏和触控笔待人工验收。"
   },
   {
     "id": "BUG-ANNOTATION-TOOLS-DIVERGENCE",
     "title": "图片标记与截图的工具、图标及界面语言不一致",
-    "status": "已统一；9项单测与3项源码E2E通过，免安装预览已更新且资料插件保留",
+    "status": "verified",
     "cause": "独立HTML画布与原生截图各自维护工具枚举、名称和图标，截图缺少荧光笔，两者未提供序号及聚光灯。",
     "fix": "共用九项工具与细线SVG，图片栏沿用截图视觉；荧光笔独立颜色，序号归属历史，聚光区按并集绘制一次遮罩，预览与PNG导出同源。原生聚光灯同时失效完整显示区域，避免BeginPaint局部裁剪留下残影。",
     "cases": [
       "TX-100"
     ],
-    "coverage": "annotations分组覆盖序号历史分叉、区域重叠/反向/空操作、复制保存像素及原生实际屏幕、长图连续性与回收；本轮最终结果见unified-annotations记录，其他DPI和多屏待验收。"
+    "coverage": "已统一；9项单测与3项源码E2E通过，免安装预览已更新且资料插件保留。annotations分组覆盖序号历史分叉、区域重叠/反向/空操作、复制保存像素及原生实际屏幕、长图连续性与回收；本轮最终结果见unified-annotations记录，其他DPI和多屏待验收。"
   },
   {
     "id": "BUG-WINDOWS-IDLE-WORKING-SET",
     "title": "设置和演示录屏关闭后Chromium冷工作集仍长期常驻",
-    "status": "已优化；749项单测及7项源码安全回归通过，本机持续闲置工作集低于100MB，私有提交量保留限制",
+    "status": "verified",
     "cause": "页面与任务释放后，Electron宿主、GPU、网络和音频进程仍保留已触及的常驻页，页面销毁数量不能证明100MB常驻目标。",
     "fix": "等待全部窗口、页面、媒体/录屏/提供商与原生工具任务收尾后连续闲置10秒，一次性归还本应用冷工作集；活动恢复取消辅助进程，准备结束重新取当前PID并核对进程创建时间。保留全局采集、硬件加速及持久资料。",
     "cases": [
       "TX-98"
     ],
-    "coverage": "idleMemoryReclaimer验证合并、活动撤销、迟到回调、任务阻止、辅助进程就绪重检及15秒超时。idle-memory验证设置3次开关、真实录制与编辑器3次开关、3个日常工具、必要任务保护、35/65秒闲置及重新打开设置。100MB仅按全应用工作集总和验证，私有提交量仍高于100MB；设备与最终预览结果见本轮记录。"
+    "coverage": "已优化；749项单测及7项源码安全回归通过，本机持续闲置工作集低于100MB，私有提交量保留限制。idleMemoryReclaimer验证合并、活动撤销、迟到回调、任务阻止、辅助进程就绪重检及15秒超时。idle-memory验证设置3次开关、真实录制与编辑器3次开关、3个日常工具、必要任务保护、35/65秒闲置及重新打开设置。100MB仅按全应用工作集总和验证，私有提交量仍高于100MB；设备与最终预览结果见本轮记录。"
   },
   {
     "id": "BUG-LOCAL-TUTORIAL-STRUCTURE",
     "title": "本地教程开篇重复说明自身入口、步骤混杂且配图无助理解，README功能说明混在一起",
-    "status": "已重写；教程源码阅读、离线、目录搜索和重启资料保留通过",
+    "status": "verified",
     "cause": "教程沿用准备/结果/问题模板并把多个工具塞入单步，演示录屏附在视频处理中；README将用途不同的工具共章且运镜剪辑说明不足。",
     "fix": "重写15章65步任务教程，独立拆出中转、演示录屏和快速录屏，删除12张SVG和插图说明；同步README独立功能章、运镜缩放与一体化剪辑说明、文档检查和相关规范。",
     "cases": [
       "TX-99",
       "TX-80"
     ],
-    "coverage": "local-tutorial通过真实关于入口阅读全部15章、无图片、搜索翻页、离线、明暗截图和旧配置及插件文件重启保留；文档门禁12项相关单测通过，最终构建与预览另见当轮记录。"
+    "coverage": "已重写；教程源码阅读、离线、目录搜索和重启资料保留通过。local-tutorial通过真实关于入口阅读全部15章、无图片、搜索翻页、离线、明暗截图和旧配置及插件文件重启保留；文档门禁12项相关单测通过，最终构建与预览另见当轮记录。"
   },
   {
     "id": "BUG-PRESENTATION-IDLE-RESOURCES",
     "title": "演示录屏反复打开累计临时分区，编辑正文移除未显式运行React清理",
-    "status": "已优化；744项单测、完整录制导出及同条件源码对照通过，GPU缓存保留测量边界",
+    "status": "verified",
     "cause": "每次打开创建唯一内存Session，Electron保留原生分区；iframe移除未先卸载React树，宿主隐藏禁止节流，图标缓存没有闲置期限。",
     "fix": "捕获分区独占租用、禁用HTTP缓存并在清理完成后复用；必要任务结束后显式卸载编辑器，移除IPC和运行时引用；宿主隐藏允许节流、子输入退出清空，图标30秒闲置释放。",
     "cases": [
       "TX-98"
     ],
-    "coverage": "TX-98；分区串行20次复用、并发隔离、等待/失败隔离和必要任务后卸载有单测；源码3次开关、实际录制、日常工具及35秒闲置通过。闲置网络私有45.9→17.5MiB，总工作集685.1→658.6MiB；GPU190.1→192.3MiB，未证明回到初启。不同设备和长时负载仍待验收。"
+    "coverage": "已优化；744项单测、完整录制导出及同条件源码对照通过，GPU缓存保留测量边界。TX-98；分区串行20次复用、并发隔离、等待/失败隔离和必要任务后卸载有单测；源码3次开关、实际录制、日常工具及35秒闲置通过。闲置网络私有45.9→17.5MiB，总工作集685.1→658.6MiB；GPU190.1→192.3MiB，未证明回到初启。不同设备和长时负载仍待验收。"
   },
   {
     "id": "BUG-PRESENTATION-AUTO-ZOOM-COVERAGE",
     "title": "自动缩放候选过于保守且主动识别被自动应用开关拦截",
-    "status": "已修复；738项单测及主动识别、摄像头说明、录制编辑导出和默认设置源码E2E通过",
+    "status": "verified",
     "cause": "仅点击或大位移长停留参与识别，局部重叠整段丢弃；轨迹未经剪辑映射，主动识别错误关联新录制自动应用开关，准备切换后相同采样数阻止重调度。",
     "fix": "增加连续移动及小位移焦点，拆取含操作的空闲部分，映射剪辑时间；主动识别独立可用并允许准备任务重新调度。",
     "cases": [
       "TX-97"
     ],
-    "coverage": "TX-97；无点击移动轨迹在关闭新录制自动应用后仍主动生成1.5倍缩放；摄像头说明、尺寸辅助文本和中文位置、完整录制编辑导出、六项默认固定及迁移资料保留通过。全量及预览结果见当轮记录。"
+    "coverage": "已修复；738项单测及主动识别、摄像头说明、录制编辑导出和默认设置源码E2E通过。TX-97；无点击移动轨迹在关闭新录制自动应用后仍主动生成1.5倍缩放；摄像头说明、尺寸辅助文本和中文位置、完整录制编辑导出、六项默认固定及迁移资料保留通过。全量及预览结果见当轮记录。"
   },
   {
     "id": "BUG-PRESENTATION-RENDER-SYNCHRONIZATION",
     "title": "演示来源大弹窗、缩放误合并与光标落后画面",
-    "status": "已修复；734项单测及菜单、录制编辑导出、帧同步和回收源码E2E通过",
+    "status": "verified",
     "cause": "来源调用独立大窗口，缩放仅按时间合并；轨迹晚于画面就绪启动，状态回写媒体时间并叠加因果弹簧延迟，每帧倒扫轨迹和重复GPU提交。",
     "fix": "控制条锚定菜单；时空聚合和停留识别；捕获就绪采样、帧时间同步和对称光标滤波；稀疏索引、局部查询和按需GPU提交。",
     "cases": [
       "TX-96"
     ],
-    "coverage": "TX-96；900ms准备延迟时轨迹与视频时长相差约一帧，播放采样帧时间戳一致，暂停观察窗口无新增GPU绘制；导入布局和相邻工具通过，多屏、DPI、长时负载及实体设备保留人工验收。"
+    "coverage": "已修复；734项单测及菜单、录制编辑导出、帧同步和回收源码E2E通过。TX-96；900ms准备延迟时轨迹与视频时长相差约一帧，播放采样帧时间戳一致，暂停观察窗口无新增GPU绘制；导入布局和相邻工具通过，多屏、DPI、长时负载及实体设备保留人工验收。"
   },
   {
     "id": "BUG-COMMAND-SEARCH-PINNING",
     "title": "所有指令搜索自动切换来源后固定到超级面板无反应",
-    "status": "已修复；搜索固定及取消固定源码E2E通过，727项单测通过",
+    "status": "verified",
     "cause": "展示来源随搜索计算切换，菜单规范指令快照仅在手动选择来源时刷新，固定操作找不到对应指令后静默跳过。",
     "fix": "使用本页规范指令同步实际展示来源的菜单快照，覆盖搜索、清空与手动来源变化，消除异步旧来源回填。",
     "cases": [
       "TX-95"
     ],
-    "coverage": "源码E2E验证搜索自动来源固定、取消固定、既有列表和顺序保留，清空搜索恢复原来源。"
+    "coverage": "已修复；搜索固定及取消固定源码E2E通过，727项单测通过。源码E2E验证搜索自动来源固定、取消固定、既有列表和顺序保留，清空搜索恢复原来源。"
   },
   {
     "id": "BUG-PRESENTATION-SOURCE-LIST-UI",
     "title": "演示来源交互未采用列表，控制条任务栏借用宿主身份且编辑器存在重复入口",
-    "status": "已修复；来源列表、高亮、原生图标和完整录制编辑导出源码E2E通过",
+    "status": "verified",
     "cause": "控制条调用桌面覆盖层入口，保留的来源列表仅在Linux使用；辅助窗口只传图标未应用独立任务栏身份；编辑页沿用手动保存、权限和重复设置导航及主页致谢。",
     "fix": "恢复屏幕与应用窗口缩略图弹窗，选中后调用透明中心的流动边缘；控制条首次显示前设置演示录屏图标与任务栏身份；精简重复入口并统一自动保存和关于告知。",
     "cases": [
       "TX-94"
     ],
-    "coverage": "源码E2E覆盖取消与选窗、透明中心与动画销毁、原生图标、自动保存及完整录制编辑链；多屏、DPI和任务栏视觉保留人工验收。"
+    "coverage": "已修复；来源列表、高亮、原生图标和完整录制编辑导出源码E2E通过。源码E2E覆盖取消与选窗、透明中心与动画销毁、原生图标、自动保存及完整录制编辑链；多屏、DPI和任务栏视觉保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-CAPTURE-USABILITY",
     "title": "演示录屏窗口选择首帧不稳定，自动缩放和编辑布局不完整且启动闪窗",
-    "status": "已修复；727项单测及窗口录制、自动缩放、导入与布局源码回归通过",
+    "status": "verified",
     "cause": "覆盖层在真实窗口边界和正文加载前显示；窗口跟踪每250ms启动原生脚本且可并发回填；自动缩放过滤所有停留候选；编辑iframe固定高度，空轨道加号仅装饰；独立宿主创建收尾无条件show；中文回退与高级分类裁剪不完整。",
     "fix": "沿用原版窗口层级与捕获列表，等待来源就绪显示；按操作链复用隐藏查询进程并收束迟到结果；保留点击优先并添加有位移的停留兜底；视口自适应和最小布局边界；加号接入统一导入；隐藏准备控制条宿主并统一编辑器标题和中文设置。",
     "cases": [
       "TX-92",
       "TX-93"
     ],
-    "coverage": "106文件727项单测通过；源码E2E核对原生窗口show事件、悬停窗口选择与实际窗口录制宽高比、实体鼠标点击自动缩放、加号取消和实际视频导入、编辑标题及两种窗口尺寸下时间轴几何边界。相邻工具与教程专项通过，数据不重置。多屏、DPI和实体音视频设备保留人工验收。"
+    "coverage": "已修复；727项单测及窗口录制、自动缩放、导入与布局源码回归通过。106文件727项单测通过；源码E2E核对原生窗口show事件、悬停窗口选择与实际窗口录制宽高比、实体鼠标点击自动缩放、加号取消和实际视频导入、编辑标题及两种窗口尺寸下时间轴几何边界。相邻工具与教程专项通过，数据不重置。多屏、DPI和实体音视频设备保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-CONTROL-FOCUS",
     "title": "演示录屏入口误进大项目页，控制条在宿主失焦后消失",
-    "status": "已修复；723项单测及源码录制、编辑、退出回归通过",
+    "status": "verified",
     "cause": "普通指令固定加载编辑器主页，原生控制条获取焦点后主搜索窗口隐藏并退役所属工具；原测试长期抑制失焦隐藏，未覆盖正常使用。",
     "fix": "指令直达控制条，先分离所属工具再交接可见前台，控制条提供演示编辑器入口，项目和最近项目集中在编辑页；全部窗口退出前台或明确关闭时回收。",
     "cases": [
       "TX-90",
       "TX-91"
     ],
-    "coverage": "源码Electron E2E不抑制失焦，核对原生窗口可见性、无预加载编辑正文、控制条和编辑页双向切换、项目与最近时间筛选、真实录制保存导入导出、文件重开、端口释放和临时常驻；空闲控制条关闭及最小化均回收视图和端口。相邻工具与教程源码E2E通过，多屏DPI和实体设备保留人工验收。"
+    "coverage": "已修复；723项单测及源码录制、编辑、退出回归通过。源码Electron E2E不抑制失焦，核对原生窗口可见性、无预加载编辑正文、控制条和编辑页双向切换、项目与最近时间筛选、真实录制保存导入导出、文件重开、端口释放和临时常驻；空闲控制条关闭及最小化均回收视图和端口。相邻工具与教程源码E2E通过，多屏DPI和实体设备保留人工验收。"
   },
   {
     "id": "BUG-FORMULA-DEFAULT-MISSING",
     "title": "OCR 中两种公式能力没有默认选择",
-    "status": "已修复；默认选择单测与源码设置专项通过",
+    "status": "verified",
     "cause": "公式能力按工具专用参数启用，设置页仅为翻译和文字 OCR 显示默认按钮。",
     "fix": "公式卡片增加默认按钮，保存独立的 defaultId.formula，复用识别工具已有的默认路由。",
     "cases": [
       "TX-89"
     ],
-    "coverage": "builtinProviderService 验证独立默认键、保留 OCR 默认项及模型参数、拒绝无关或未启用能力；builtin-providers 验证更名、默认按钮和真实设置持久化。引擎精度、模型下载及真实 AI 网络保留人工验收。"
+    "coverage": "已修复；默认选择单测与源码设置专项通过。builtinProviderService 验证独立默认键、保留 OCR 默认项及模型参数、拒绝无关或未启用能力；builtin-providers 验证更名、默认按钮和真实设置持久化。引擎精度、模型下载及真实 AI 网络保留人工验收。"
   },
   {
     "id": "BUG-SELECTION-CHINESE-AUTO-TRANSLATION",
     "title": "中文选区仍然发送自动翻译请求",
-    "status": "已修复；39项相关单测及两个源码专项通过",
+    "status": "verified",
     "cause": "超级面板直接调用提供商，没有先判断中文选文；旧引擎内部判断无法覆盖其他翻译渠道。",
     "fix": "自动翻译入口按文字中汉字占比跳过中文及无文字选文，先取消旧请求并检查取消信号，手动翻译保持原行为。",
     "cases": [
       "TX-88"
     ],
-    "coverage": "selectionTranslation及selection-translation源码专项；纯汉字日文等歧义文本、真实网络及其他DPI保留人工验收。"
+    "coverage": "已修复；39项相关单测及两个源码专项通过。selectionTranslation及selection-translation源码专项；纯汉字日文等歧义文本、真实网络及其他DPI保留人工验收。"
   },
   {
     "id": "BUG-TRANSLATION-DIRECTION-ALIGNMENT",
     "title": "语言方向箭头使用字体字符且与语言控件错位",
-    "status": "已优化；源码明暗主题对齐与截图复核通过",
+    "status": "verified",
     "cause": "使用文字箭头，栅格居中参照包含标签的整个字段，箭头没有对准下拉框中心。",
     "fix": "使用20px细线SVG，并以控件高度及字段下边距对齐下拉框中心。",
     "cases": [
       "TX-87"
     ],
-    "coverage": "selection-translation源码专项直接捕获插件正文，检查明暗主题对齐与横向溢出；其他DPI与最终观感保留人工验收。"
+    "coverage": "已优化；源码明暗主题对齐与截图复核通过。selection-translation源码专项直接捕获插件正文，检查明暗主题对齐与横向溢出；其他DPI与最终观感保留人工验收。"
   },
   {
     "id": "BUG-RELAY-STICKY-FEEDBACK-SELECTION-HIT-AREA",
     "title": "剪贴板和悬浮中转反馈不消失，勾选范围过小容易误拖",
-    "status": "已修复；两个源码专项及本地预览资源核对通过",
+    "status": "verified",
     "cause": "两处反馈仅写入文字没有清除计时器；左侧只有小复选框可命中，条目整体拖放会覆盖附近空白区；上一轮移除了排序手柄。",
     "fix": "统一限时清除并在重复触发时重置计时，退出清理计时器；整列勾选区域与正文拖出隔离，删除按钮左侧恢复独立排序手柄。",
     "cases": [
       "TX-86"
     ],
-    "coverage": "floating-relay源码专项验证提示到期/重复反馈、边缘勾选、左列拖动禁止交付、右侧手柄排序及正文实际系统拖出；其他DPI与外部软件保留人工验收。"
+    "coverage": "已修复；两个源码专项及本地预览资源核对通过。floating-relay源码专项验证提示到期/重复反馈、边缘勾选、左列拖动禁止交付、右侧手柄排序及正文实际系统拖出；其他DPI与外部软件保留人工验收。"
   },
   {
     "id": "BUG-RELAY-REDUNDANT-HANDLES-SELECTION",
     "title": "中转条目操作手柄多余且缺少左侧勾选多选",
-    "status": "已修复；勾选多选、批量复制及真实系统拖放源码回归通过",
+    "status": "verified",
     "cause": "上一轮按单选设计，逐条增加排序和拖出图标；用户要求改为简洁条目并恢复勾选多选。",
     "fix": "移除两侧操作手柄，左侧勾选框配合Ctrl/Shift支持多选，同类批量复制拖出；混合类型禁止反馈保持，正文Alt拖动和工具栏继续排序。",
     "cases": [
       "TX-85"
     ],
-    "coverage": "floating-relay与clipboard-interactions源码专项；验证数量、真实批量复制拖出、手动排序和混合禁止。"
+    "coverage": "已修复；勾选多选、批量复制及真实系统拖放源码回归通过。floating-relay与clipboard-interactions源码专项；验证数量、真实批量复制拖出、手动排序和混合禁止。"
   },
   {
     "id": "BUG-RELAY-MANAGEMENT-RESIDENCY-CANCEL",
     "title": "中转入口缺少多选反馈，常驻取消只改标志而未回收可见窗口",
-    "status": "已修复；699项单测及相关源码窗口回归通过",
+    "status": "verified",
     "cause": "中转侧栏未绑定选择数量；浮窗沿用多选且无删除或手动顺序；常驻取消只在窗口已经隐藏时关闭。",
     "fix": "补全入口数量与忙碌反馈；中转改为单条操作并提供删除、清空和手动排序；混合类型明确禁止；用户取消常驻直接进入所属窗口关闭回收链。",
     "cases": [
       "TX-84"
     ],
-    "coverage": "floating-relay与clipboard-interactions源码专项、temporaryResidencyApi、clipboardSelectionState；最终真实结果见本轮history。"
+    "coverage": "已修复；699项单测及相关源码窗口回归通过。floating-relay与clipboard-interactions源码专项、temporaryResidencyApi、clipboardSelectionState；最终真实结果见本轮history。"
   },
   {
     "id": "BUG-SETTINGS-CONTROL-STYLE-DRIFT",
     "title": "通用设置数字输入与按钮的高度和材质不统一，教程导航独有绿色实底",
-    "status": "已修复，源码控件尺寸和明暗材质检查通过",
+    "status": "verified",
     "cause": "数字输入保留浏览器原生外观，按钮大小变体与下拉默认尺寸不同；教程组件单独声明primary样式。",
     "fix": "通用设置控件统一34px与主题材质，数字输入appearance:none；关于入口共用普通btn并同步开发规范。",
     "cases": [
       "TX-82"
     ],
-    "coverage": "clipboard-interactions真实设置入口检查明暗×三种材质的computed style、尺寸和关于按钮一致性；DWM最终合成及其他DPI保留人工验收。"
+    "coverage": "已修复，源码控件尺寸和明暗材质检查通过。clipboard-interactions真实设置入口检查明暗×三种材质的computed style、尺寸和关于按钮一致性；DWM最终合成及其他DPI保留人工验收。"
   },
   {
     "id": "BUG-CLIPBOARD-INTERACTION-WINDOWS",
     "title": "便签字号输入被逐字符校正，文本悬浮耦合便签且多选图片与外部拖放不完整",
-    "status": "已修复，源码专项及全量691项单测通过",
+    "status": "verified",
     "cause": "便签默认16且input立即回写下限，独立编辑页面缺少上下文菜单；文字全部合并到便签，图片按钮忽略选择集，外部拖放只有收藏排序入口。",
     "fix": "默认14，编辑完成再校验并绑定原生编辑菜单到所属WebContents；独立文本条目浮窗保留追加、选择与复制，多图批量悬浮及文本/原生多文件拖放。",
     "cases": [
       "TX-81"
     ],
-    "coverage": "clipboard-interactions与相邻工具源码专项；多屏、其他DPI和第三方接收应用兼容性保留人工验收。"
+    "coverage": "已修复，源码专项及全量691项单测通过。clipboard-interactions与相邻工具源码专项；多屏、其他DPI和第三方接收应用兼容性保留人工验收。"
   },
   {
     "id": "BUG-GUIDE-FULLSCREEN-UNSTABLE",
     "title": "全屏使用引导不稳定并接管桌面焦点",
-    "status": "已移除专用实现，替换为本地图文教程；源码与免安装资源回归通过",
+    "status": "verified",
     "cause": "独立练习实例、全屏透明覆盖层、焦点与原生对话框协作形成多条运行链，用户反馈不稳定，要求彻底移除。",
     "fix": "移除首次启动自动引导、练习进程与目录管理、覆盖层与焦点豁免、教学模拟服务和所有专用API；关于页提供12章离线图文教程。保留原配置与插件，不自动清理旧用户目录。",
     "cases": [
       "TX-80"
     ],
-    "coverage": "TX-80；12章阅读、目录搜索翻页、外网阻断、真实宿主入口、首次启动与旧资料重启保留通过；101文件687单测和3项源码E2E通过，免安装113项资料保留及13项教程资源一致。其他DPI与原生材质观感保留人工验收。"
+    "coverage": "已移除专用实现，替换为本地图文教程；源码与免安装资源回归通过。TX-80；12章阅读、目录搜索翻页、外网阻断、真实宿主入口、首次启动与旧资料重启保留通过；101文件687单测和3项源码E2E通过，免安装113项资料保留及13项教程资源一致。其他DPI与原生材质观感保留人工验收。"
   },
   {
     "id": "BUG-GUIDE-CLOSE-WAIT",
     "title": "新引导控制窗口关闭后等待无所属会话的页面，导致实例不能退出",
-    "status": "已修复；源码窗口关闭、宿主退出与重启不重复提示回归通过",
+    "status": "verified",
     "cause": "本轮首次实现对全部WebContents执行异步dispose；控制窗口关闭后，无实际工具所属会话的页面可能不再执行JavaScript，阻塞退出。",
     "fix": "仅等待实际system工具会话的生命周期收尾；控制页关闭请求正常退出，父实例收到真实进程退出后再清理其专属目录。",
     "cases": [
       "TX-72"
     ],
-    "coverage": "usage-guide源码E2E实际点击标题栏关闭、结束按钮、宿主退出、保留重入和删除重建，正式数据库及插件资料哨兵跨运行保留；其他设备仍需人工验收。"
+    "coverage": "已修复；源码窗口关闭、宿主退出与重启不重复提示回归通过。usage-guide源码E2E实际点击标题栏关闭、结束按钮、宿主退出、保留重入和删除重建，正式数据库及插件资料哨兵跨运行保留；其他设备仍需人工验收。"
   },
   {
     "id": "BUG-RELEASE-PNPM9-TEST-ARGUMENTS",
     "title": "发布CI使用pnpm9内置test入口时拒绝maxWorkers参数",
-    "status": "已修复；固定Node22/pnpm9的云端单测、构建与发布通过",
+    "status": "verified",
     "cause": "本机pnpm11将脚本参数转发，而云端固定的pnpm9在pnpm test --maxWorkers=2阶段将其解析为包管理器选项，测试尚未启动即失败。",
     "fix": "工作流直接调用既有node scripts/run-tests.cjs unit --maxWorkers=2，绕开包管理器别名解析并保留自动归档；只下载win-x64制品，验证日志独立归档。",
     "cases": [
       "TX-71"
     ],
-    "coverage": "TX-71；release分组6个单测文件已列入并由全量执行覆盖；修正入口本机682项通过，云端39922305495同样100文件682项通过，verification归档、win-x64构建、v1.0.0发布及四个成品摘要核验完成。"
+    "coverage": "已修复；固定Node22/pnpm9的云端单测、构建与发布通过。TX-71；release分组6个单测文件已列入并由全量执行覆盖；修正入口本机682项通过，云端39922305495同样100文件682项通过，verification归档、win-x64构建、v1.0.0发布及四个成品摘要核验完成。"
   },
   {
     "id": "BUG-MEDIA-BATCH-READ-LOSS",
     "title": "媒体读取异常导致整批图片不显示，连续添加可能丢失前批次",
-    "status": "已增强容错；崩溃隔离与源码回归通过，原始故障图片根因待验收",
+    "status": "verified",
     "cause": "原生读取共享工作进程，硬崩溃会丢失整批；缩略图集中一次回传且发送后立即断开；新添加取消前批次而没有保留其未交付文件。截图对应文件的确切崩溃原因尚未复现。",
     "fix": "逐文件短期进程隔离、单项超时和错误、逐行回传并等待 IPC 送达；连续添加串行保留，退出回收所属进程树，异常带退出诊断。",
     "cases": [
       "TX-68"
     ],
-    "coverage": "mediaInspection 实际工作进程两轮26文件，混合损坏和注入崩溃；media-batch 源码 E2E。真实故障来源与其他解码器仍需人工验收。"
+    "coverage": "已增强容错；崩溃隔离与源码回归通过，原始故障图片根因待验收。mediaInspection 实际工作进程两轮26文件，混合损坏和注入崩溃；media-batch 源码 E2E。真实故障来源与其他解码器仍需人工验收。"
   },
   {
     "id": "BUG-MEDIA-ABSTRACT-CONTROLS",
     "title": "图片与视频缺少处理画面，尺寸和比例抽象且图片裁剪入口重复",
-    "status": "已优化；真实处理与源码交互专项通过，最终视觉保留人工验收",
+    "status": "verified",
     "cause": "常规参数仅有宽高、比例和数值输入，画面只在独立手动裁剪中出现，没有让选项与实际效果对应。",
     "fix": "常驻画面和实际处理效果、尺寸/比例预选、统一可框选裁剪、视频时间轴与播放位置设置起止点；前台预览取消等待并清理暂存。",
     "cases": [
       "TX-69"
     ],
-    "coverage": "mediaOperations、media-batch；声音、完整编码质量、真实编解码和最终视觉仍需用户验收。"
+    "coverage": "已优化；真实处理与源码交互专项通过，最终视觉保留人工验收。mediaOperations、media-batch；声音、完整编码质量、真实编解码和最终视觉仍需用户验收。"
   },
   {
     "id": "BUG-NOTE-ADJACENT-TAB-OVERLAP",
     "title": "多个便签色签沿边拖动后相互遮挡，缺少邻近整理",
-    "status": "已优化；真实鼠标、文字无遮挡及源码窗口回归通过",
+    "status": "verified",
     "cause": "初次贴边仅尝试寻找空位，后续色签移动直接使用指针坐标，未在释放后对相邻组统一排布。",
     "fix": "同屏同边相邻组在释放后按编号自然排序并错位堆叠，只重叠纸张留白；边缘不足向内分列，保留正文与纸张尺寸。",
     "cases": [
       "TX-70"
     ],
-    "coverage": "noteDockLayout、floatingPointer、floating-pointer 源码 E2E；其他显示器与 DPI 保留人工验收。"
+    "coverage": "已优化；真实鼠标、文字无遮挡及源码窗口回归通过。noteDockLayout、floatingPointer、floating-pointer 源码 E2E；其他显示器与 DPI 保留人工验收。"
   },
   {
     "id": "BUG-PLUGIN-SESSION-PRELOAD-GROWTH",
     "title": "反复进入插件累积 Session preload，旧关闭通知可能隐藏新工具",
-    "status": "已修复；全量单测与源码回归通过",
+    "status": "verified",
     "cause": "主视图及子窗口每次创建都重复注册公共 preload；代理重复初始化被消除后，旧关闭通知与新装配竞态显现。",
     "fix": "公共 preload 幂等注册，代理按 Session 和配置合并并串行更新；关闭事件传递 switching 身份；RPC 和 DOM 就绪等待的所有结束路径清理监听。",
     "cases": [
       "TX-62"
     ],
-    "coverage": "pluginRuntimeResources、proxySessionReuse、commandSearchResources、performance-budget、plugin-host-regressions。"
+    "coverage": "已修复；全量单测与源码回归通过。pluginRuntimeResources、proxySessionReuse、commandSearchResources、performance-budget、plugin-host-regressions。"
   },
   {
     "id": "BUG-PERFORMANCE-IDLE-AND-STALE-WORK",
     "title": "隐藏面板保留大对象、网页匹配绕行完整页面、过期媒体读取继续占用资源",
-    "status": "已优化；资源压力及源码回归通过",
+    "status": "verified",
     "cause": "面板隐藏仅改变窗口可见性，匹配结果缺少请求身份；文本搜索依赖工具页面；媒体只拒绝旧结果而不取消旧计算；分类/图标缓存缺少内容字节边界。",
     "fix": "复制期间准备首帧、隐藏清空并取消内置翻译、30 秒回收页面；网页文本匹配复用原菜单直接运行有界宿主操作；媒体取消并等待旧进程；分类缓存1024条且不含正文，图标16MiB，文件检查并发4×8；设置输入框立即注册、有限重试且卸载清理计时器。",
     "cases": [
       "TX-63",
       "TX-64"
     ],
-    "coverage": "performance-budget、super-panel-selection、tools-recorder-web、media-batch、iconProtocol、asyncPool、builtinProviderService；第三方 provider 计算和不同设备峰值保留边界。"
+    "coverage": "已优化；资源压力及源码回归通过。performance-budget、super-panel-selection、tools-recorder-web、media-batch、iconProtocol、asyncPool、builtinProviderService；第三方 provider 计算和不同设备峰值保留边界。"
   },
   {
     "id": "BUG-SETTINGS-REENTRY",
     "title": "设置窗口循环重开与菜单失焦隐藏",
-    "status": "已修复；有源码 E2E",
+    "status": "verified",
     "cause": "窗口显示、焦点恢复和异步插件装配之间缺少有效会话检查，迟到事件会重新显示已关闭窗口。",
     "fix": "合并并发设置请求，校验装配会话与当前视图，原生菜单期间抑制失焦隐藏。",
     "cases": [
       "HS-05"
     ],
-    "coverage": "settings-window-stability、plugin-cleanup-tray。v1.0.1 已发布。"
+    "coverage": "已修复；有源码 E2E。settings-window-stability、plugin-cleanup-tray。v1.0.1 已发布。"
   },
   {
     "id": "BUG-CLIPBOARD-CATEGORY",
     "title": "剪贴板分类分页、内容变更与代码高亮",
-    "status": "已修复；有单测和源码 E2E",
+    "status": "verified",
     "cause": "分类发生在分页之后，缓存未跟随内容更新；内置页与 preload 产物曾不同步。",
     "fix": "先分类再分页，按记录版本/哈希维护有界分类缓存且不保留完整正文；保留代码/链接分类与高亮，并逐文件核验预览资源。",
     "cases": [
@@ -1221,12 +1265,12 @@
       "CL-03",
       "PV-01"
     ],
-    "coverage": "clipboardCategory、clipboardTypeDetection、tools-clipboard。"
+    "coverage": "已修复；有单测和源码 E2E。clipboardCategory、clipboardTypeDetection、tools-clipboard。"
   },
   {
     "id": "BUG-CLIPBOARD-SELECTION",
     "title": "默认选中与多选复制丢失",
-    "status": "已修复；有单测和源码 E2E",
+    "status": "verified",
     "cause": "刷新默认激活首项、右键重置多选，以及旧版版本检测阻断复制；宿主输入框吞掉复制快捷键。",
     "fix": "刷新保持零选中，保留右键整组选区，转发无输入文字选区时的复制动作，按复制结果决定粘贴。",
     "cases": [
@@ -1235,23 +1279,23 @@
       "CL-06",
       "CL-07"
     ],
-    "coverage": "clipboardSelectionState、clipboardWriteContentApi、tools-clipboard；分离输入框原生选区优先级仍属人工验收。"
+    "coverage": "已修复；有单测和源码 E2E。clipboardSelectionState、clipboardWriteContentApi、tools-clipboard；分离输入框原生选区优先级仍属人工验收。"
   },
   {
     "id": "BUG-CLIPBOARD-OFFICE",
     "title": "Office 文本被误识别为图片",
-    "status": "已修复；有单测",
+    "status": "verified",
     "cause": "Office 复制文本时同时附带选择区图像，类型判断优先级不正确。",
     "fix": "存在有效文本时保留文本类型，真实图片及空白文本边界单独处理。",
     "cases": [
       "CL-08"
     ],
-    "coverage": "clipboardTypeDetection。"
+    "coverage": "已修复；有单测。clipboardTypeDetection。"
   },
   {
     "id": "BUG-PANEL-MATCH",
     "title": "中键快速匹配破坏原选区与固定项行为",
-    "status": "已修复；有真实 Windows 输入 E2E",
+    "status": "verified",
     "cause": "最近复制匹配与传统中键入口争用，旧缓存被优先使用，延迟 CF_HDROP 事件可能超时丢失。",
     "fix": "当前选区始终优先；没有选区时按时限回退最近复制，过期后使用固定项；允许受控延迟的文件复制。",
     "cases": [
@@ -1261,24 +1305,24 @@
       "PN-04",
       "PN-05"
     ],
-    "coverage": "super-panel-selection、tools-clipboard；真实 Explorer、多 DPI 和多屏边界保留人工项。"
+    "coverage": "已修复；有真实 Windows 输入 E2E。super-panel-selection、tools-clipboard；真实 Explorer、多 DPI 和多屏边界保留人工项。"
   },
   {
     "id": "BUG-PANEL-LATE-RESULT",
     "title": "面板外部点击不关闭或被迟到复制重新弹出",
-    "status": "已修复；有源码 E2E",
+    "status": "verified",
     "cause": "只依赖窗口 blur，未覆盖不获焦面板；取消后仍消费旧异步复制结果。",
     "fix": "原生外部点击关闭可见面板，取消时作废待处理请求并拒绝迟到结果。",
     "cases": [
       "PN-06",
       "PN-07"
     ],
-    "coverage": "super-panel-selection。"
+    "coverage": "已修复；有源码 E2E。super-panel-selection。"
   },
   {
     "id": "BUG-HOST-STALE-VIEW",
     "title": "插件冷启动目标错误、持续 loading 与分离空白",
-    "status": "已修复；有源码 E2E",
+    "status": "verified",
     "cause": "宿主恢复焦点入口与设置入口耦合，单例复用未结束加载状态，迁移视图时仍可能消费过期装配结果。",
     "fix": "独立处理目标插件、完成单例加载状态、迁移同一视图并恢复标题栏输入与有效高度。",
     "cases": [
@@ -1287,23 +1331,23 @@
       "HS-03",
       "HS-04"
     ],
-    "coverage": "plugin-host-regressions 覆盖内置工具与第三方夹具。"
+    "coverage": "已修复；有源码 E2E。plugin-host-regressions 覆盖内置工具与第三方夹具。"
   },
   {
     "id": "BUG-PLUGIN-REMOVAL",
     "title": "运行中插件删除后遗留归档与配置",
-    "status": "已修复；有单测和源码 E2E",
+    "status": "verified",
     "cause": "视图、ASAR sidecar、运行配置及插件命名空间分散管理，Windows 文件占用导致立即删除失败。",
     "fix": "先终止对应运行时和窗口，统一清理配置/数据；无法立即释放的归档由独立清理 worker 收束。",
     "cases": [
       "HS-06"
     ],
-    "coverage": "pluginRemovalCleanup、pluginCleanupWorker、pluginStorage、plugin-cleanup-tray。"
+    "coverage": "已修复；有单测和源码 E2E。pluginRemovalCleanup、pluginCleanupWorker、pluginStorage、plugin-cleanup-tray。"
   },
   {
     "id": "BUG-SCREENSHOT-LONG",
     "title": "截图未确认即结束、通知干扰与长截图不拼接",
-    "status": "已修复；有原生源码 E2E",
+    "status": "verified",
     "cause": "工具入口使用自动确认；长截图仅依赖 wheel 观察，触控板/滚动条路径缺少采样。",
     "fix": "进入编辑态后等待用户确认，确认不弹复制通知；增加画面变化采样并保留重叠校验，缩窄工具栏分隔区。",
     "cases": [
@@ -1311,12 +1355,12 @@
       "SC-02",
       "SC-03"
     ],
-    "coverage": "tools-screenshot；工具栏图标、间距和复杂内容拼接像素质量仍需人工检查。"
+    "coverage": "已修复；有原生源码 E2E。tools-screenshot；工具栏图标、间距和复杂内容拼接像素质量仍需人工检查。"
   },
   {
     "id": "BUG-TOOLS-RETAINED-RUNTIME",
     "title": "工具退出后残留界面、模型或原生运行时",
-    "status": "已修复；有生命周期及真实进程 E2E",
+    "status": "verified",
     "cause": "工具沿用通用插件缓存策略；截图与取色在宿主长期装载；异步保存需继续使用旧会话身份。",
     "fix": "工具退役移出缓存，立即撤销前台资源；必要任务登记完整链并保持 IPC 命名空间，完成后销毁旧 WebContents；Windows 原生工具按次进程退出。",
     "cases": [
@@ -1324,24 +1368,24 @@
       "LC-02",
       "LC-03"
     ],
-    "coverage": "toolsLifecycle、toolsHostLifecycle、tools-lifecycle、tools-screenshot；后台新复制仍由宿主采集。"
+    "coverage": "已修复；有生命周期及真实进程 E2E。toolsLifecycle、toolsHostLifecycle、tools-lifecycle、tools-screenshot；后台新复制仍由宿主采集。"
   },
   {
     "id": "BUG-TOOLS-PAGEHIDE",
     "title": "首次工具页面被旧文档退出事件提前清理",
-    "status": "已修复；有源码 E2E",
+    "status": "verified",
     "cause": "通过 window 动态引用作用域的 pagehide 回调可能清理后续新会话，挂载流程未校验终止状态。",
     "fix": "卸载回调捕获本次作用域，改为 beforeunload；已终止时不挂载 Vue，迟到初始化不重新登记监听。",
     "cases": [
       "LC-01",
       "LC-02"
     ],
-    "coverage": "tools-clipboard 与 tools-lifecycle 已验证首次加载、重进和后台保存。"
+    "coverage": "已修复；有源码 E2E。tools-clipboard 与 tools-lifecycle 已验证首次加载、重进和后台保存。"
   },
   {
     "id": "BUG-PREVIEW-STALE-RESOURCES",
     "title": "源码已改而免安装预览仍使用旧资源",
-    "status": "已修复；有完整性单测和资源核验",
+    "status": "verified",
     "cause": "只替换 out 会遗漏 resources/preload.js、worker、原生展开模块或内置插件 dist。",
     "fix": "同步整份程序清单、内置构建产物和原生展开资源，保留回滚副本并对用户文件前后 SHA-256 比对。",
     "cases": [
@@ -1349,45 +1393,45 @@
       "PV-02",
       "PV-M01"
     ],
-    "coverage": "portablePreviewResources、verify-portable-preview；资源一致不替代成品人工交互验收。"
+    "coverage": "已修复；有完整性单测和资源核验。portablePreviewResources、verify-portable-preview；资源一致不替代成品人工交互验收。"
   },
   {
     "id": "BUG-PREVIEW-HIDDEN-STAGING",
     "title": "私有隐藏目录暂存时原生依赖未物理展开",
-    "status": "已修复；有归档回归测试及完整资源核验",
+    "status": "fixed",
     "cause": "ASAR 按绝对路径匹配 unpack，通配符 ** 默认不跨 .artifacts，目录集中迁移后原生资源展开标记失效。",
     "fix": "使用包含暂存绝对目录的规则，保留逐文件展开校验；校验在切换程序前执行，失败时不改现有预览。",
     "cases": [
       "PV-03"
     ],
-    "coverage": "portablePreviewResources 在隐藏目录生成微型归档，核验 LMDB 入口和原生文件的物理展开。"
+    "coverage": "已修复；有归档回归测试及完整资源核验。portablePreviewResources 在隐藏目录生成微型归档，核验 LMDB 入口和原生文件的物理展开。"
   },
   {
     "id": "BUG-PREVIEW-LAUNCH-PATH",
     "title": "免安装入口提示找不到可执行文件",
-    "status": "已本地修复；Windows 三种调用方式通过",
+    "status": "verified",
     "cause": "相对 CALL 的批处理切换工作目录后再次展开 %~dp0，会以新目录解析相对脚本名，重复拼接预览子目录。",
     "fix": "根入口在调用前固定绝对脚本路径，内部入口在 cd 前固定绝对程序目录；检查可执行文件存在并保持数据隔离。",
     "cases": [
       "PV-M03"
     ],
-    "coverage": "本轮用含空格、中文路径的隔离 Windows 探针验证实际启动及环境；后续启动器改动继续覆盖绝对、相对和直接内部调用，不用真实用户数据测试。"
+    "coverage": "已本地修复；Windows 三种调用方式通过。本轮用含空格、中文路径的隔离 Windows 探针验证实际启动及环境；后续启动器改动继续覆盖绝对、相对和直接内部调用，不用真实用户数据测试。"
   },
   {
     "id": "BOUNDARY-EXTERNAL-PLUGIN",
     "title": "失效的外部同名剪贴板固定项",
-    "status": "待补独立自动化；不宣称修复外部插件",
+    "status": "open",
     "cause": "同名显示文字不能确定插件来源，用户旧固定项可能指向已失效外部插件。",
     "fix": "保持用户固定项，内置工具按路径和 featureCode 区分；后续修复需先复现并补独立用例。",
     "cases": [
       "HS-M02"
     ],
-    "coverage": "内置固定项已有 E2E，失效外部路径未自动覆盖。"
+    "coverage": "待补独立自动化；不宣称修复外部插件。内置固定项已有 E2E，失效外部路径未自动覆盖。"
   },
   {
     "id": "BOUNDARY-MANUAL",
     "title": "多屏、DPI、原生输入与截图像素质量",
-    "status": "保留人工验收",
+    "status": "open",
     "cause": "自动化当前测试桌面无法代表所有系统缩放、应用选择区与复杂图像内容。",
     "fix": "按历史回归集人工条目验收，不将文件数量或跳过状态当作通过。",
     "cases": [
@@ -1400,606 +1444,606 @@
       "PN-M02",
       "PV-M02"
     ],
-    "coverage": "详见 tests/regressions/README.md。"
+    "coverage": "保留人工验收。详见 tests/regressions/README.md。"
   },
   {
     "id": "BUG-PROVIDER-DISABLED-FALLBACK",
     "title": "停用最后一个提供商后仍回退调用首项",
-    "status": "已修复；有单测与源码 E2E",
+    "status": "verified",
     "cause": "默认路由在启用列表为空时仍选择第一项，并信任已失效的默认标识。",
     "fix": "默认路由只选择仍存在且已启用的条目；内置能力调用验证启用配置。离线删除先停用并取消关联请求。",
     "cases": [
       "PR-01",
       "PR-02"
     ],
-    "coverage": "providerConsumption、modelAssets、builtin-providers；真实模型运行与识别精度分别记录。"
+    "coverage": "已修复；有单测与源码 E2E。providerConsumption、modelAssets、builtin-providers；真实模型运行与识别精度分别记录。"
   },
   {
     "id": "BUG-OCR-BOX-SELECTION",
     "title": "内置文字识别丢失坐标标注和图片选文",
-    "status": "已修复；坐标选文与翻译源码 E2E 通过",
+    "status": "verified",
     "cause": "整合工具时仅保存 OCR 输出的 text，丢弃 blocks，图片仅作为普通预览展示。",
     "fix": "保留完整 OCR 行框，使用原图坐标叠层恢复整行与部分文字选择、悬停联动和缩放；译文单独展示，换图与取消通过请求版本隔离迟到结果。",
     "cases": [
       "PR-05",
       "PR-06"
     ],
-    "coverage": "builtin-providers 源码 Electron E2E 覆盖坐标过滤、缩放比例、真实鼠标选文、复制、翻译选文/全文及换图取消。"
+    "coverage": "已修复；坐标选文与翻译源码 E2E 通过。builtin-providers 源码 Electron E2E 覆盖坐标过滤、缩放比例、真实鼠标选文、复制、翻译选文/全文及换图取消。"
   },
   {
     "id": "BUG-LONG-CAPTURE-ROUNDTRIP",
     "title": "长截图完成后重复解码、编码和写入整图",
-    "status": "已修复；单测及 48170 像素连续拼接源码 E2E 通过",
+    "status": "verified",
     "cause": "screenWindow 忽略原生已编码 PNG，重新读取剪贴板并编码；工具入口随后再次解码写回，放大超长图内存峰值。原生保存文件时也会错误读取旧剪贴板。",
     "fix": "优先使用原生 PNG 结果；Windows/macOS 复用原生复制或保存操作，仅旧模块无 PNG 时回退读取。保留 Linux 剪贴板写入。",
     "cases": [
       "SC-04",
       "SC-05"
     ],
-    "coverage": "screenCaptureResult 单测验证直传、保存、旧模块与取消；tools-screenshot 以固定长度页面验证数万像素连续行及进程回收，不追求最大极限。"
+    "coverage": "已修复；单测及 48170 像素连续拼接源码 E2E 通过。screenCaptureResult 单测验证直传、保存、旧模块与取消；tools-screenshot 以固定长度页面验证数万像素连续行及进程回收，不追求最大极限。"
   },
   {
     "id": "BUG-PANEL-TRANSLATION-CLIP",
     "title": "匹配弹窗长译文被三行省略截断",
-    "status": "已修复；有单测或源码 E2E",
+    "status": "verified",
     "cause": "译文使用三行 line-clamp 和 overflow hidden，完整文本无法滚动查看。",
     "fix": "改为有界的可滚动、可选文区域，保留原始完整译文和换行。",
     "cases": [
       "TX-07"
     ],
-    "coverage": "tools-expanded 源码 E2E。"
+    "coverage": "已修复；有单测或源码 E2E。tools-expanded 源码 E2E。"
   },
   {
     "id": "BUG-TOOLS-MANUAL-RECOGNIZE",
     "title": "换图或普通进入识别工具后仍需手动点击",
-    "status": "已修复；源码 E2E 通过",
+    "status": "verified",
     "cause": "仅图片匹配载荷会自动执行，文件选择/粘贴和模式切换未串接识别。",
     "fix": "进入时读取剪贴板图片，换图、粘贴、切换模式与服务后自动识别；历史恢复不触发无关识别。",
     "cases": [
       "PR-05",
       "TX-08"
     ],
-    "coverage": "builtin-providers：自动换图识别、取消旧翻译、切换 OCR 与公式识别。"
+    "coverage": "已修复；源码 E2E 通过。builtin-providers：自动换图识别、取消旧翻译、切换 OCR 与公式识别。"
   },
   {
     "id": "BUG-CLIPBOARD-IMAGE-FILES",
     "title": "复制图片文件只出现在文件分类",
-    "status": "已修复；有单测或源码 E2E",
+    "status": "verified",
     "cause": "文件剪贴板按传输类型分类，未按图片文件集合调整展示。",
     "fix": "纯图片文件组分类为 image，显示逐张缩略图；保留 type=file 以维持原文件复制与粘贴语义。",
     "cases": [
       "TX-03"
     ],
-    "coverage": "clipboardCategory、tools-expanded；混合文件仍按文件处理。"
+    "coverage": "已修复；有单测或源码 E2E。clipboardCategory、tools-expanded；混合文件仍按文件处理。"
   },
   {
     "id": "BUG-ANNOTATION-TOOLBAR",
     "title": "图片标注工具栏在窄窗口下显示不全",
-    "status": "已修复；单测或源码 E2E 通过",
+    "status": "verified",
     "cause": "上游固定工具栏与本地系统标题栏占用空间，旧整合版本又将颜色和粗细合并到画笔设置，不符合独立控件需求。",
     "fix": "复用暗色图标工具栏，按绘图与窗口操作分组响应换行；颜色圆圈独立展示，粗细使用五档大小点，清除使用垃圾桶；宿主透明无边框，初始贴合图像。",
     "cases": [
       "TX-04",
       "TX-05"
     ],
-    "coverage": "tools-expanded / tools-polish：窄窗口、基础色板、五档笔触、实际绘制/文字输入/复制与窗口释放；多 DPI 保留人工项。"
+    "coverage": "已修复；单测或源码 E2E 通过。tools-expanded / tools-polish：窄窗口、基础色板、五档笔触、实际绘制/文字输入/复制与窗口释放；多 DPI 保留人工项。"
   },
   {
     "id": "BUG-FLOATING-FRAME-NOTE-HISTORY",
     "title": "悬浮窗口带系统外框且便签保留多余历史入口",
-    "status": "已修复；单测或源码 E2E 通过",
+    "status": "verified",
     "cause": "独立窗口沿用原生边框，便签通过数据库保存并提供重开列表，与临时悬浮需求不符。",
     "fix": "使用透明无边框和原插件 UI；便签增加纸张折角，删除保存/重开调用链，关闭立即释放文本；匹配文本优先于残留图片。",
     "cases": [
       "TX-04",
       "TX-05"
     ],
-    "coverage": "tools-expanded 验证窗口边界、独立文本快捷入口、配色、临时编辑关闭不持久化、重新创建使用剪贴板原文和选区匹配优先。"
+    "coverage": "已修复；单测或源码 E2E 通过。tools-expanded 验证窗口边界、独立文本快捷入口、配色、临时编辑关闭不持久化、重新创建使用剪贴板原文和选区匹配优先。"
   },
   {
     "id": "BUG-NOTE-APPEND-ROUTING",
     "title": "剪贴板文字悬浮反复新建便签且无法选择追加目标",
-    "status": "已修复；单测或源码 E2E 通过",
+    "status": "verified",
     "cause": "原入口每次创建独立窗口，没有区分剪贴板追加与主动新建，也没有聚焦顺序及初始化消息队列。",
     "fix": "文字默认追加到最近聚焦的存活便签；关闭后选择其余最近窗口；初始化期间排队。独立指令、加号和 Ctrl+N 显式新建空白便签。",
     "cases": [
       "TX-05"
     ],
-    "coverage": "tools-expanded 验证编辑后追加、多个窗口聚焦路由、关闭回退、独立指令与快捷新建。 源码 E2E 同时覆盖异步初始化期间的连续追加不新建或丢字。"
+    "coverage": "已修复；单测或源码 E2E 通过。tools-expanded 验证编辑后追加、多个窗口聚焦路由、关闭回退、独立指令与快捷新建。 源码 E2E 同时覆盖异步初始化期间的连续追加不新建或丢字。"
   },
   {
     "id": "BUG-BUILTIN-BEHAVIOR-MENU",
     "title": "内置工具默认分离且内置插件仍显示通用行为调节入口",
-    "status": "已修复；单测或源码 E2E 通过",
+    "status": "verified",
     "cause": "旧默认值把 setting/system 同时加入自动分离与通用退出列表，标题栏没有区分内置插件和第三方插件。",
     "fix": "工具默认嵌入，仅迁移撤回 system 的旧默认项；隐藏内置插件主窗口和独立标题栏的行为菜单，保留第三方入口。保留工具专属后台释放，避免重复进入通用杀插件分支。",
     "cases": [
       "PR-04",
       "TX-05"
     ],
-    "coverage": "internalPluginDefaults 覆盖默认值、旧列表迁移和幂等；builtin-providers、tools-expanded、plugin-host-regressions 与 settings-window-stability 覆盖两种宿主界面及第三方入口。"
+    "coverage": "已修复；单测或源码 E2E 通过。internalPluginDefaults 覆盖默认值、旧列表迁移和幂等；builtin-providers、tools-expanded、plugin-host-regressions 与 settings-window-stability 覆盖两种宿主界面及第三方入口。"
   },
   {
     "id": "BUG-NOTE-SIZE-COLOR",
     "title": "便签初始偏大、固定最小宽度与置顶入口隐藏",
-    "status": "已修复；tools-polish 源码 E2E 通过",
+    "status": "verified",
     "cause": "宿主统一限制最小宽度 320，缺少边缘缩放与新窗口配色，置顶位于选项菜单。",
     "fix": "便签初始 300×280、最小 220×140，四边和角落拖动；初始黄色，新建轮换纸色，置顶独立图标。",
     "cases": [
       "TX-09"
     ],
-    "coverage": "tools-polish，跨 DPI 手感保留人工验收。"
+    "coverage": "已修复；tools-polish 源码 E2E 通过。tools-polish，跨 DPI 手感保留人工验收。"
   },
   {
     "id": "BUG-ANNOTATION-TEXT-FOCUS",
     "title": "图片标记文字输入立即失焦，荧光笔无法独立配色",
-    "status": "已修复；tools-polish 源码 E2E 通过",
+    "status": "verified",
     "cause": "画布 pointerdown 默认焦点行为使刚显示的输入框立即 blur；全部工具共用颜色值。",
     "fix": "阻止默认焦点转移并约束输入浮层位置；荧光笔独立保存颜色、默认荧光黄并隐藏黑白，其他工具跟随画笔。",
     "cases": [
       "TX-10"
     ],
-    "coverage": "tools-polish，真实文字输入、像素变化和色板切换专项通过；跨 DPI 手感保留人工验收。"
+    "coverage": "已修复；tools-polish 源码 E2E 通过。tools-polish，真实文字输入、像素变化和色板切换专项通过；跨 DPI 手感保留人工验收。"
   },
   {
     "id": "BUG-TRANSLATION-PREFERENCES",
     "title": "选区自动翻译无法关闭，中文被自动译成英文",
-    "status": "已修复；相关单测和源码 E2E 通过",
+    "status": "verified",
     "cause": "弹窗无独立翻译开关；在线目标语言缺省时按输入文字推断，与用户意图不符。",
     "fix": "新增独立自动翻译开关，关闭时跳过请求并抑制迟到结果；在线服务独立保存源/目标语言，默认自动识别译为简体中文，显式调用优先。",
     "cases": [
       "TX-12"
     ],
-    "coverage": "builtinProviderService 六项单测与 builtin-providers 源码 E2E；真实在线服务网络可用性另行人工检查。"
+    "coverage": "已修复；相关单测和源码 E2E 通过。builtinProviderService 六项单测与 builtin-providers 源码 E2E；真实在线服务网络可用性另行人工检查。"
   },
   {
     "id": "BUG-NATIVE-E2E-EXIT",
     "title": "源码 E2E 原生模块退出崩溃及中断后的测试进程遗留",
-    "status": "已修复；源码原生退出专项通过",
+    "status": "verified",
     "cause": "宿主退出没有停止全局剪贴板和窗口原生消息线程。独立进程验证仅加载正常，启动任一监听后直接退出均返回 0xc0000409，先停止再退出均为 0；与系统记录一致。开发信号中的 process.exit 也会绕过异步保存。",
     "fix": "真正退出前停止原生桥接、剪贴板及窗口监听，先封闭回调入口，再等待已接收记录落盘后关闭窗口和数据库；幂等清理、取消等待、阻止迟到初始化。开发终止信号走同一退出链，工具隐藏仍持续采集。",
     "cases": [
       "NT-01",
       "NT-02"
     ],
-    "coverage": "clipboardShutdown 单测覆盖在途保存与迟到初始化；native-shutdown 源码 E2E 的自动化关闭、app.quit、SIGTERM 处理器三条路径实际退出码均为 0，重启数据留存；tools-lifecycle 验证后台采集。修复后无新增同类系统事件或测试进程遗留，证据见 2026-10-20-02-native-shutdown 历史。用户原弹窗未取得精确堆栈，不将所有 main process 弹窗归为此原因；其他平台保留人工验收。"
+    "coverage": "已修复；源码原生退出专项通过。clipboardShutdown 单测覆盖在途保存与迟到初始化；native-shutdown 源码 E2E 的自动化关闭、app.quit、SIGTERM 处理器三条路径实际退出码均为 0，重启数据留存；tools-lifecycle 验证后台采集。修复后无新增同类系统事件或测试进程遗留，证据见 2026-10-20-02-native-shutdown 历史。用户原弹窗未取得精确堆栈，不将所有 main process 弹窗归为此原因；其他平台保留人工验收。"
   },
   {
     "id": "BUG-IMAGE-FLOAT-ANNOTATION",
     "title": "普通图片悬浮误显示标记工具栏",
-    "status": "已修复；相关源码 E2E 通过",
+    "status": "verified",
     "cause": "悬浮和编辑共用图片视图，工具栏未按 edit 意图区分。",
     "fix": "普通悬浮隐藏绘图栏、文字输入及绘图快捷键，保留悬停置顶/关闭和复制保存；编辑使用完整标记工具。",
     "cases": [
       "TX-13"
     ],
-    "coverage": "tools-polish 实际打开悬浮和标记窗口，验证隐藏、图像尺寸和编辑功能。"
+    "coverage": "已修复；相关源码 E2E 通过。tools-polish 实际打开悬浮和标记窗口，验证隐藏、图像尺寸和编辑功能。"
   },
   {
     "id": "BUG-NOTE-MULTISELECT-SEQUENCE",
     "title": "文本悬浮遗漏多选项，便签全部关闭后编号继续增长",
-    "status": "已修复；相关源码 E2E 通过",
+    "status": "verified",
     "cause": "入口只转交点击条目；编号计数未按存活窗口组重置。",
     "fix": "按可见列表顺序合并全部选中文本；全部关闭重置编号与黄色起始，仍有便签时保持递增轮色。",
     "cases": [
       "TX-14"
     ],
-    "coverage": "tools-polish 勾选两条后快捷悬浮、第二张轮色、全部关闭后黄色便签 1。"
+    "coverage": "已修复；相关源码 E2E 通过。tools-polish 勾选两条后快捷悬浮、第二张轮色、全部关闭后黄色便签 1。"
   },
   {
     "id": "BUG-LOCAL-SEARCH-EMPTY-CATEGORY",
     "title": "点击文件分类不主动列出文件且缺少原插件细分分类",
-    "status": "已修复；相关单测与源码 E2E 通过",
+    "status": "verified",
     "cause": "关键词为空时只检测连接，UI 使用合并分类而不是原十类。",
     "fix": "显式 enumerate 支持空查询；恢复原十类和设置抽屉、可调分栏与排序底栏，分类点击立即查询。",
     "cases": [
       "TX-16"
     ],
-    "coverage": "localSearchQuery、Everything 隔离 IPC 桥接；tools-polish 验证原十类空关键词、宿主搜索与真实文本预览。"
+    "coverage": "已修复；相关单测与源码 E2E 通过。localSearchQuery、Everything 隔离 IPC 桥接；tools-polish 验证原十类空关键词、宿主搜索与真实文本预览。"
   },
   {
     "id": "BUG-FINDER-ICON-SIZE",
     "title": "文件搜索底栏箭头被放大并挤出界面",
-    "status": "已修复；有尺寸断言与源码截图",
+    "status": "fixed",
     "cause": "将原图标库替换为内联 SVG 后，未转接 size 属性，浏览器使用默认 SVG 视口尺寸。",
     "fix": "统一绑定图标宽高和笔画，底栏限制状态文字宽度；设置抽屉采用内容行高，连接卡片不再被挤压为内部小滚动区。",
     "cases": [
       "TX-16"
     ],
-    "coverage": "tools-polish 验证底栏每个 SVG 宽高不超过 20 CSS px、连接卡片内容不被裁剪，并直接截取工具 WebContentsView。"
+    "coverage": "已修复；有尺寸断言与源码截图。tools-polish 验证底栏每个 SVG 宽高不超过 20 CSS px、连接卡片内容不被裁剪，并直接截取工具 WebContentsView。"
   },
   {
     "id": "BUG-NOTE-EDGE-POINTER",
     "title": "便签实际拖动贴边不触发或无法收起展开",
-    "status": "已修复；系统鼠标拖动源码 E2E 通过",
+    "status": "verified",
     "cause": "旧方案依赖 moved 和页面 mouseenter/leave，原生拖动区不能可靠派发这些页面事件；绝对距离判断又忽略拖过屏幕边缘的情况。旧 E2E 手工触发事件未覆盖真实操作。",
     "fix": "标题栏使用指针捕获，拖动中暂停不贴靠、释放时立即收起；色签不随悬停展开，点击或拖离边缘解除，沿边缘可自由移动。共享观察器仅发布指针状态与稳定位置，最后窗口关闭后释放。",
     "cases": [
       "TX-17"
     ],
-    "coverage": "floatingPointer 12 项单测及 floating-pointer 源码 E2E：实际左侧系统鼠标拖动与色签沿边移动、点击解除；其余三边通过真实窗口位置和释放 IPC 验证，不能称为四边均使用系统鼠标拖动。多屏保留人工验收。"
+    "coverage": "已修复；系统鼠标拖动源码 E2E 通过。floatingPointer 12 项单测及 floating-pointer 源码 E2E：实际左侧系统鼠标拖动与色签沿边移动、点击解除；其余三边通过真实窗口位置和释放 IPC 验证，不能称为四边均使用系统鼠标拖动。多屏保留人工验收。"
   },
   {
     "id": "BUG-IMAGE-FLOAT-CLOSE-HOVER",
     "title": "悬浮图片的关闭按钮难以随鼠标浮现",
-    "status": "已修复；真实系统鼠标显示及关闭点击通过",
+    "status": "verified",
     "cause": "整张图片是原生拖动区，CSS hover 不可靠，工具按钮 opacity 为 0 导致关闭入口不可发现。",
     "fix": "普通图片改为受控拖动，按钮保持半透明淡显；宿主根据实际鼠标坐标发布进入状态，图片任意正文位置进入后完整显示按钮。",
     "cases": [
       "TX-18"
     ],
-    "coverage": "floating-pointer 验证外部淡显、系统鼠标进入图片中央后 opacity 为 1，并通过系统鼠标实际点击右上角关闭按钮。"
+    "coverage": "已修复；真实系统鼠标显示及关闭点击通过。floating-pointer 验证外部淡显、系统鼠标进入图片中央后 opacity 为 1，并通过系统鼠标实际点击右上角关闭按钮。"
   },
   {
     "id": "BUG-NOTE-DOCK-ON-MOVE",
     "title": "便签贴靠要求鼠标离开便签，且没有贴靠开关与竖排序号横躺",
-    "status": "已修复；单测与系统鼠标源码 E2E 通过",
+    "status": "verified",
     "cause": "拖动结束时只等鼠标离开便签才收起，释放位置仍在色签上时又会被重新展开；贴靠开关缺失，竖排 writing-mode 默认把编号旋转 90 度。",
     "fix": "拖动释放时立即判定并收起；拖动中暂停不会收起。所有便签共享本次运行的贴靠开关，关闭后恢复全部纸张并同步选项。竖排 upright、去空格与零字距使编号直立紧凑。",
     "cases": [
       "TX-19",
       "TX-20"
     ],
-    "coverage": "floatingPointer 单测、floating-pointer 与 tools-polish 源码 E2E 覆盖释放、悬停不展开、关闭及恢复开关、字号与竖排标签。"
+    "coverage": "已修复；单测与系统鼠标源码 E2E 通过。floatingPointer 单测、floating-pointer 与 tools-polish 源码 E2E 覆盖释放、悬停不展开、关闭及恢复开关、字号与竖排标签。"
   },
   {
     "id": "BUG-TOOLS-ENTRY-FLASH",
     "title": "进入只开独立窗口的子组件先闪出宿主入口页面",
-    "status": "已修复；源码 E2E 通过",
+    "status": "verified",
     "cause": "便签、悬浮内容与图片标记的入口组件未声明 mainHide，宿主按默认高度展示入口页面后才打开独立窗口。",
     "fix": "独立浮窗 feature 声明 mainHide，成功入口不渲染标题、提示或重试页面；转交完成立即释放入口。二维码、解散文件夹、重命名在插件初始化及恢复阶段直接采用目标高度，避免沿用上个大页面。 入口按需加载当前组件，减少冷启动解析无关工具的等待，不缓存退出的组件实例。",
     "cases": [
       "TX-23"
     ],
-    "coverage": "tools-expanded 验证 mainHide、宿主隐藏与入口退役；二维码、重命名和解散文件夹直接截图 WebContentsView，并验收正文功能。不同入口的逐帧视觉观感保留人工验收。"
+    "coverage": "已修复；源码 E2E 通过。tools-expanded 验证 mainHide、宿主隐藏与入口退役；二维码、重命名和解散文件夹直接截图 WebContentsView，并验收正文功能。不同入口的逐帧视觉观感保留人工验收。"
   },
   {
     "id": "BUG-COPY-PATH-RESULT",
     "title": "复制路径点选时闪出宿主窗口且剪贴板不以路径文本呈现",
-    "status": "已修复；源码 E2E 通过",
+    "status": "verified",
     "cause": "系统指令未声明 mainHide，超级面板启动时会先显示宿主窗口再执行；复制路径只调用 clipboard.writeText，采集器随后可能按残留文件状态把这次写入误判为文件条目。",
     "fix": "系统指令统一声明 mainHide；宿主 clipboardManager.writeTextEntry 写入文本后立即按文本条目登记并短暂忽略监听结果，剪贴板与历史都呈现路径文本。",
     "cases": [
       "TX-21"
     ],
-    "coverage": "tools-copy-commands 先在剪贴板与历史中留下文件条目，再以超级面板来源启动复制路径与复制名称，断言剪贴板文本、历史首条为文本条目、宿主窗口未 show() 且两条指令声明 mainHide。真实资源管理器窗口目录读取沿用既有实现，未新增自动化覆盖。"
+    "coverage": "已修复；源码 E2E 通过。tools-copy-commands 先在剪贴板与历史中留下文件条目，再以超级面板来源启动复制路径与复制名称，断言剪贴板文本、历史首条为文本条目、宿主窗口未 show() 且两条指令声明 mainHide。真实资源管理器窗口目录读取沿用既有实现，未新增自动化覆盖。"
   },
   {
     "id": "BUG-SUPER-PANEL-FIXED-SIZE",
     "title": "超级面板固定尺寸留白较多且窗口无法拖动",
-    "status": "已修复；源码 E2E 验证列表伸缩与系统鼠标拖动",
+    "status": "fixed",
     "cause": "先前遗漏宿主 preload 高度接口和 flex 自然高度测量；后续更新只调整高度、继承 getBounds 宽度，复用时也不恢复规范宽度，异常旧宽度会持续保留。此前用例未检查宽度或宽高比。描述与两行布局又放大了匹配列表。",
     "fix": "恢复最初 250×400 默认尺寸，每次调整及复用显式写逻辑宽度 250，高度在 250–400 内随内容伸缩，工作区约束和拖动保留；按用户确认隐藏指令描述，缩小图标并收紧行距。",
     "cases": [
       "TX-30"
     ],
-    "coverage": "super-panel-selection 由 15 个固定项缩为 1 个；注入异常 500px 旧宽度后恢复约 250×250；20 次尺寸请求后尺寸完全稳定。Windows 实测客户区有 2px 舍入容差，不允许累计增长。核对宽不大于高、无描述、系统鼠标拖动、返回和外部关闭。多屏保留人工项。"
+    "coverage": "已修复；源码 E2E 验证列表伸缩与系统鼠标拖动。super-panel-selection 由 15 个固定项缩为 1 个；注入异常 500px 旧宽度后恢复约 250×250；20 次尺寸请求后尺寸完全稳定。Windows 实测客户区有 2px 舍入容差，不允许累计增长。核对宽不大于高、无描述、系统鼠标拖动、返回和外部关闭。多屏保留人工项。"
   },
   {
     "id": "BUG-PANEL-BACK-BUTTON-BLOCKED",
     "title": "匹配弹窗左上角返回固定列表按钮失效",
-    "status": "已修复；源码 E2E 通过",
+    "status": "verified",
     "cause": "面板头部改为窗口拖动区后，没有把同样位于头部的返回按钮等 div 控件排除在拖动区之外，指针事件被拖动区吞掉。",
     "fix": "头部拖动区补 `.header-menu-btn` 的 no-drag，标题按钮恢复可点击。",
     "cases": [
       "TX-28"
     ],
-    "coverage": "super-panel-selection 在搜索模式面板上点击返回按钮并断言固定列表出现。"
+    "coverage": "已修复；源码 E2E 通过。super-panel-selection 在搜索模式面板上点击返回按钮并断言固定列表出现。"
   },
   {
     "id": "BUG-NOTE-DOCK-HOVER-UNLOCK",
     "title": "便签贴靠跟随悬停、标签位置固定且只能靠悬停解除",
-    "status": "已修复；单测与系统鼠标源码 E2E 通过",
+    "status": "verified",
     "cause": "贴靠状态与鼠标进出绑定，指针一接触色签就展开；色签位置由宿主固定分配，既不能自由移动也无法用点击或拖出解除贴靠。",
     "fix": "拖动释放立即收起，拖动中暂停不收起，悬停不展开。色签沿边移动同步恢复位置，点击或拖离边缘解除；拖出后的本次释放不会立即再贴靠。200ms 缓出过渡，拖出时切换为随手移动，去掉色签空格和字距。",
     "cases": [
       "TX-24",
       "TX-26"
     ],
-    "coverage": "floatingPointer 逐边单测；floating-pointer 实际系统鼠标拖动左边缘和色签、点击解除，其余边缘验证真实窗口与释放链路。tools-polish 验证字号与贴靠开关；多屏动画手感需人工确认。"
+    "coverage": "已修复；单测与系统鼠标源码 E2E 通过。floatingPointer 逐边单测；floating-pointer 实际系统鼠标拖动左边缘和色签、点击解除，其余边缘验证真实窗口与释放链路。tools-polish 验证字号与贴靠开关；多屏动画手感需人工确认。"
   },
   {
     "id": "BUG-IMAGE-FLOAT-RESIZE-GAP",
     "title": "图片悬浮缩小留透明区域且拖动后尺寸还原",
-    "status": "已修复；单测与源码 E2E 通过",
+    "status": "verified",
     "cause": "连续缩小期间旧画布触发滚动条，使用 clientWidth/clientHeight 重算会留下约 15px 空白；Windows 非整数 DPI 下把 getBounds/setPosition 返回的舍入尺寸反复写回又会使窗口逐渐涨大。",
     "fix": "普通图片悬浮使用铺满窗口的百分比画布并禁止滚动条；按拖动边决定等比缩放，始终固定最近一次缩放的逻辑尺寸进行移动，放大不超过原图。",
     "cases": [
       "TX-25"
     ],
-    "coverage": "floatingPointer 覆盖单边缩放、比例、固定对边、模拟 DPI 舍入及移动不复原；floating-pointer 使用真实页面手柄连续缩小，核对画布与窗口贴合，并在拖动后断言尺寸完全相同。"
+    "coverage": "已修复；单测与源码 E2E 通过。floatingPointer 覆盖单边缩放、比例、固定对边、模拟 DPI 舍入及移动不复原；floating-pointer 使用真实页面手柄连续缩小，核对画布与窗口贴合，并在拖动后断言尺寸完全相同。"
   },
   {
     "id": "BUG-COMMAND-ORDER-NO-USAGE",
     "title": "匹配指令列表不按使用频次与最近使用排序",
-    "status": "已修复；单测通过",
+    "status": "verified",
     "cause": "初期未读取统计；后来加权热度仍不能保证最近一项超过高频指令，频次封顶也不能区分长期常用项；插件显示别名可能与原统计名称不同，面板还会先读取旧统计。",
     "fix": "候选中最近使用的一项固定首位，其余按真实使用次数降序，同频次按最近时间及稳定顺序；插件身份按路径与功能码关联。面板等待最新统计后对所有候选统一排序，丢弃迟到的旧搜索结果。普通键入搜索仍保留相关度规则。",
     "cases": [
       "TX-27"
     ],
-    "coverage": "commandUtils 覆盖最近一项超过 1000 次高频指令、其余按未封顶频次、并列稳定及功能别名；super-panel-selection 实际播种旧名称统计并触发文件匹配，断言最近一项与高频次序。"
+    "coverage": "已修复；单测通过。commandUtils 覆盖最近一项超过 1000 次高频指令、其余按未封顶频次、并列稳定及功能别名；super-panel-selection 实际播种旧名称统计并触发文件匹配，断言最近一项与高频次序。"
   },
   {
     "id": "BUG-E2E-FORCE-PACKAGED-ENV",
     "title": "Electron 系 IDE 终端残留 ELECTRON_FORCE_IS_PACKAGED 让源码 E2E 与源码预览按打包路径解析",
-    "status": "已修复；全量源码 E2E 通过",
+    "status": "verified",
     "cause": "集成终端把宿主的 ELECTRON_FORCE_IS_PACKAGED 透传进被测 Electron，app.isPackaged 被强制为真；内置插件路径与 Windows 快捷方式扫描器随之回落到 resources/app.asar.unpacked，内置插件注册结果为空，绝大多数插件相关用例在等待插件时超时失败。",
     "fix": "playwright.e2e.config.ts 与 scripts/preview-local.cjs 在启动被测的 Electron 之前清除 ELECTRON_FORCE_IS_PACKAGED（连同 ELECTRON_RUN_AS_NODE），让源码 E2E 与源码预览始终按开发环境解析内部路径。",
     "cases": [
       "TX-29"
     ],
-    "coverage": "同一终端下修复前全量源码 E2E 13 失败 2 通过，修复后 15 通过 1 跳过；探针确认内置插件路径回到 internal-plugins/<name>/public。"
+    "coverage": "已修复；全量源码 E2E 通过。同一终端下修复前全量源码 E2E 13 失败 2 通过，修复后 15 通过 1 跳过；探针确认内置插件路径回到 internal-plugins/<name>/public。"
   },
   {
     "id": "BUG-CONSOLE-BROKEN-PIPE",
     "title": "父终端断开后反复弹主进程 EPIPE 错误",
-    "status": "已修复；断开真实管道的源码 E2E 通过",
+    "status": "verified",
     "cause": "electron-log 的控制台传输仍向已关闭的标准输出管道写入；同步抛错或 Socket 异步 error 未处理。用户截图堆栈明确指向 console.info 与 transport.writeFn。",
     "fix": "安装版及免安装版关闭控制台传输，开发方式对同步和异步 EPIPE 只停用控制台。文件日志和设置日志订阅保持可用，非 EPIPE 错误继续抛出，不安装全局吞错处理器。",
     "cases": [
       "TX-31"
     ],
-    "coverage": "consolePipeGuard 单测与 console-pipe 源码 E2E：真实关闭 stdout/stderr 读端，再写 info/warn 日志，主进程可响应且无未捕获异常，文件日志保留。"
+    "coverage": "已修复；断开真实管道的源码 E2E 通过。consolePipeGuard 单测与 console-pipe 源码 E2E：真实关闭 stdout/stderr 读端，再写 info/warn 日志，主进程可响应且无未捕获异常，文件日志保留。"
   },
   {
     "id": "BUG-PREVIEW-STALE-NATIVE-MANIFEST",
     "title": "重新编译原生模块哈希变化后免安装预览同步校验失败",
-    "status": "已修复；临时归档单测通过",
+    "status": "verified",
     "cause": "同步器整体替换 out 目录，但仍要求新归档包含旧程序的全部展开路径，导致过期哈希文件的 statFile 校验失败；失败发生在资源切换之前。",
     "fix": "以新程序暂存树重建并去重展开清单，仅排除已不存在的旧 out 文件，缺失的外部依赖仍中止；清理暂存展开目录的旧 out 后写入当前原生模块。",
     "cases": [
       "PV-04"
     ],
-    "coverage": "portablePreviewResources 实际创建微型归档，验证旧哈希退出清单、新模块和既有依赖均有展开标记及物理内容；缺失外部依赖仍失败。实际同步结果与数据摘要见本轮历史记录。"
+    "coverage": "已修复；临时归档单测通过。portablePreviewResources 实际创建微型归档，验证旧哈希退出清单、新模块和既有依赖均有展开标记及物理内容；缺失外部依赖仍失败。实际同步结果与数据摘要见本轮历史记录。"
   },
   {
     "id": "BUG-TOOLS-THEME-DRIFT",
     "title": "重命名字体与强调色偏离剪贴板和 OCR 界面",
-    "status": "已修复；源码界面与相邻功能专项通过",
+    "status": "verified",
     "cause": "复用上游布局时保留了独立蓝色主题和文件名等宽字体，未转接工具已有的系统字体、文本与主题变量。",
     "fix": "共用系统字体变量；重命名选中、勾选、焦点和主按钮复用工具绿色默认主题，背景边框随宿主明暗模式及材质；保留用户主题注入与语义色。开发原则明确外部 UI 适配要求。",
     "cases": [
       "TX-33"
     ],
-    "coverage": "tools-expanded 核对文件名、编号输入与手动编辑字体和剪贴板一致，默认绿色标签及执行按钮，捕获明暗主题；剪贴板和 OCR 专项同时回归。实际结果见本轮历史记录。"
+    "coverage": "已修复；源码界面与相邻功能专项通过。tools-expanded 核对文件名、编号输入与手动编辑字体和剪贴板一致，默认绿色标签及执行按钮，捕获明暗主题；剪贴板和 OCR 专项同时回归。实际结果见本轮历史记录。"
   },
   {
     "id": "BUG-QR-PREVIEW-WHITESPACE",
     "title": "二维码图片缩略图过小、两侧留白且窗口过扁",
-    "status": "已修复；真实二维码与窗口布局源码 E2E 通过",
+    "status": "verified",
     "cause": "无结果时预览占满横向容器但图片仅高 164px，有结果才切换固定窄缩略图与宽结果栏，窗口按这份过矮正文收缩。",
     "fix": "空态、处理中和结果态保持等宽左右分栏，图片在左侧按比例充分展示；窗口由宽度决定有界高度，结果内滚动且窄窗堆叠，宽度监听随会话释放。",
     "cases": [
       "TX-34"
     ],
-    "coverage": "tools-expanded 使用真实二维码像素识别与复制，核对左右对齐、图片宽度占比、无横向溢出、窗口比例及明暗截图；tools-lifecycle 回归资源释放。多 DPI 的观感保留人工验收。"
+    "coverage": "已修复；真实二维码与窗口布局源码 E2E 通过。tools-expanded 使用真实二维码像素识别与复制，核对左右对齐、图片宽度占比、无横向溢出、窗口比例及明暗截图；tools-lifecycle 回归资源释放。多 DPI 的观感保留人工验收。"
   },
   {
     "id": "BUG-TOOLS-SAME-PATH-REUSE",
     "title": "工具子组件直接切换复用旧页面并短暂显示上一组件",
-    "status": "已修复；直接切换与必要任务源码 E2E 通过",
+    "status": "verified",
     "cause": "createPluginView 只在插件路径变化时 hide，工具各组件共享 system 路径，因而 processPluginMode 先显示旧正文，再派发新 PluginEnter，整页退出缓存与关闭未发生。此前生命周期测试只覆盖先隐藏再打开。",
     "fix": "在新入口占位/show 前及直接创建入口调用工具退役；不同工具不再复用同一 WebContents，旧视图同步 setVisible(false)、移出显示树和缓存，前台资源释放，必要任务完成后关闭旧页面。第三方缓存及同一文本指令重入保持原行为。",
     "cases": [
       "TX-36"
     ],
-    "coverage": "tools-lifecycle 从可见剪贴板直接切换扫码，断言旧视图不可见、未挂载、不在缓存且旧页面关闭；带保存任务切换后旧前台立即释放，任务完成只关闭旧页面，保存结果可在新页读取。plugin-host-regressions 保留同指令重入和分离单例验证。"
+    "coverage": "已修复；直接切换与必要任务源码 E2E 通过。tools-lifecycle 从可见剪贴板直接切换扫码，断言旧视图不可见、未挂载、不在缓存且旧页面关闭；带保存任务切换后旧前台立即释放，任务完成只关闭旧页面，保存结果可在新页读取。plugin-host-regressions 保留同指令重入和分离单例验证。"
   },
   {
     "id": "BUG-RENAME-PLAY-ICON-ALIGNMENT",
     "title": "重命名按钮的字体三角形未在圆心居中",
-    "status": "已修复；源码插件截图已查看",
+    "status": "fixed",
     "cause": "播放图标使用字体字符，字面框居中不能保证三角形的实际轮廓居中。",
     "fix": "改用同一 viewBox 下的圆与 SVG 三角形，三角形几何中心位于圆心，图标尺寸固定且不随字体基线变化。",
     "cases": [
       "TX-37"
     ],
-    "coverage": "tools-expanded 捕获真实重命名编号及执行页面，校验单击执行、目标冲突阻止、无二次确认和撤销；图标视觉通过截图查看，跨 DPI 观感保留人工项。"
+    "coverage": "已修复；源码插件截图已查看。tools-expanded 捕获真实重命名编号及执行页面，校验单击执行、目标冲突阻止、无二次确认和撤销；图标视觉通过截图查看，跨 DPI 观感保留人工项。"
   },
   {
     "id": "BUG-RENAME-LATE-VALIDATION-TRANSPARENT-MESSAGE",
     "title": "重命名冲突到执行时才提示且模型未配置消息背景透字",
-    "status": "已修复；专项单测及源码界面回归通过",
+    "status": "verified",
     "cause": "预览仅检查规则生成的名称，未读取目标路径和源身份；状态消息绝对定位叠在列表上且复用透明表面。",
     "fix": "按钮改为执行重命名；只读预览以有界并发检查名称、冲突、父子混合与元数据，逐行显示并提供刷新；事务仍复验。提示进入独立布局并使用不透明明暗背景，收紧规则栏保留预览空间。",
     "cases": [
       "TX-38"
     ],
-    "coverage": "toolsFiles 验证所有预览错误同时返回且不改文件、批内交换允许；tools-expanded 验证外部冲突提前标错并禁用执行、刷新恢复、直接执行与撤销，以及模型未配置提示不透明、不覆盖列表。"
+    "coverage": "已修复；专项单测及源码界面回归通过。toolsFiles 验证所有预览错误同时返回且不改文件、批内交换允许；tools-expanded 验证外部冲突提前标错并禁用执行、刷新恢复、直接执行与撤销，以及模型未配置提示不透明、不覆盖列表。"
   },
   {
     "id": "BUG-FINDER-SETTINGS-ENTRY-LAYOUT",
     "title": "文件搜索设置入口看不见、窄窗口排版混乱且重复关闭按钮",
-    "status": "已修复；源码界面专项通过",
+    "status": "verified",
     "cause": "侧栏和设置抽屉缺少 FinderIcon 导入；窄窗口把分类每个字段都改为一列，通用输入框规则拉伸复选框；连接指引和外层抽屉各有关闭按钮。",
     "fix": "补齐图标与可见设置文字；抽屉仅保留一个关闭按钮，紧凑分类网格和连接选项、固定复选框尺寸，支持焦点与 Esc。",
     "cases": [
       "TX-39"
     ],
-    "coverage": "tools-expanded 核对真实 SVG 入口、唯一关闭按钮与设置正文截图；tools-polish 回归自定义分类和设置持久化。真实 Everything 设备与不同 DPI 仍保留人工项。"
+    "coverage": "已修复；源码界面专项通过。tools-expanded 核对真实 SVG 入口、唯一关闭按钮与设置正文截图；tools-polish 回归自定义分类和设置持久化。真实 Everything 设备与不同 DPI 仍保留人工项。"
   },
   {
     "id": "BUG-RECORDER-ENCODER-READY",
     "title": "录制进程创建后立即计时，快速停止可能没有视频输出",
-    "status": "已修复；真实原生录制源码专项通过",
+    "status": "verified",
     "cause": "工作进程的 ready 原先只表示捕获进程已 spawn，编码器可能仍在初始化；两秒后停止时偶发没有 MP4 文件。",
     "fix": "控制条区分准备和录制，等待编码器产生输出后才开始计时和转交页面；15 秒未产生输出则结束并提示。取消准备不发布空文件，停止仍等待整个进程链退出。",
     "cases": [
       "TX-41"
     ],
-    "coverage": "tools-recorder-web 实际捕获测试专属合成窗口，验证 MP4 容器、入口销毁与录制继续、捕获及工作进程均退出，倒计时和区域选择可取消且不覆盖已有视频；不同显卡、显示器与声音设备保留人工边界。"
+    "coverage": "已修复；真实原生录制源码专项通过。tools-recorder-web 实际捕获测试专属合成窗口，验证 MP4 容器、入口销毁与录制继续、捕获及工作进程均退出，倒计时和区域选择可取消且不覆盖已有视频；不同显卡、显示器与声音设备保留人工边界。"
   },
   {
     "id": "BUG-WEB-IMAGE-ELECTRON-REDIRECT",
     "title": "Electron 图片上传 manual 重定向失败，无法得到识图结果地址",
-    "status": "Bing 重定向已修复；Lens 结果页另见 BUG-WEB-LENS-BROWSER-SESSION",
+    "status": "fixed",
     "cause": "普通 Node fetch 的 manual 重定向探测能读 Location，但实际 Electron net.fetch 会以 Redirect was cancelled 拒绝；仅模拟 HTTP 响应的测试未发现此差异。",
     "fix": "Bing 使用 Electron ClientRequest 捕获 redirect 事件，收到合法结果地址后立即终止所属请求；任务取消也只中断该请求。Lens 后续改为浏览器直接提交。",
     "cases": [
       "TX-40"
     ],
-    "coverage": "webQuickOpen 单测验证 Bing multipart 编码与跳转域名；tools-recorder-web 验证匹配入口和浏览器跳转。上轮 .artifacts/probes/recorder-web-network.json 只证明双引擎返回地址，没有验证 Lens 结果页，不再将其表述为识图成功。"
+    "coverage": "Bing 重定向已修复；Lens 结果页另见 BUG-WEB-LENS-BROWSER-SESSION。webQuickOpen 单测验证 Bing multipart 编码与跳转域名；tools-recorder-web 验证匹配入口和浏览器跳转。上轮 .artifacts/probes/recorder-web-network.json 只证明双引擎返回地址，没有验证 Lens 结果页，不再将其表述为识图成功。"
   },
   {
     "id": "BUG-WEB-FIXED-COMMAND-MIGRATION",
     "title": "旧网页快开引用清理可能误删新增固定匹配指令的使用统计和固定项",
-    "status": "已修复；启动迁移专项通过",
+    "status": "verified",
     "cause": "旧迁移按 web-search- 前缀清除动态指令，新固定功能码文本搜索和以图搜图也符合此前缀。",
     "fix": "旧动态引用清理明确保留 web-search-text 和 web-search-image，不删除网站配置。",
     "cases": [
       "TX-40"
     ],
-    "coverage": "startupDataMigrations 在历史、固定、使用统计、缓存和面板嵌套文件夹同时混合新旧指令，断言只清除旧动态项、新功能及频次保留。"
+    "coverage": "已修复；启动迁移专项通过。startupDataMigrations 在历史、固定、使用统计、缓存和面板嵌套文件夹同时混合新旧指令，断言只清除旧动态项、新功能及频次保留。"
   },
   {
     "id": "BUG-WEB-LENS-BROWSER-SESSION",
     "title": "Lens 返回地址后默认浏览器提示上传失败或没有图片",
-    "status": "已修复；真实联网结果页与源码回归通过",
+    "status": "verified",
     "cause": "应用内上传只捕获临时跳转地址，再交给另一个浏览器会丢失上传上下文；上轮只检查返回地址遗漏了结果页。直接从普通本地来源提交也可能被拒绝。",
     "fix": "一次性随机回环页面仅在内存保存 JPEG，使用不透明来源表单由默认浏览器直接上传到 Lens，允许 Google 结果重定向；完整送达、取消、失败或超时立即释放服务，不创建缓存或常驻视图。",
     "cases": [
       "TX-42"
     ],
-    "coverage": "单测验证领取限制、数据、CSP、取消、浏览器失败、60 秒超时及端口清理；源码 E2E 在独立浏览器会话真实执行表单导航及 JPEG 解码，外网另用 640×400 合成图验证 Google 图片预览与真实搜索内容；不同默认浏览器、账号及风控待人工验收。"
+    "coverage": "已修复；真实联网结果页与源码回归通过。单测验证领取限制、数据、CSP、取消、浏览器失败、60 秒超时及端口清理；源码 E2E 在独立浏览器会话真实执行表单导航及 JPEG 解码，外网另用 640×400 合成图验证 Google 图片预览与真实搜索内容；不同默认浏览器、账号及风控待人工验收。"
   },
   {
     "id": "BUG-RECORDER-CONTROL-IN-VIDEO",
     "title": "录屏控制条出现在选区底部并被录入视频",
-    "status": "已修复；真实区域视频解码验证通过",
+    "status": "verified",
     "cause": "独立控制条没有系统排除捕获，也未按全局录区避让，默认窗口位置可能落在录区内。",
     "fix": "首次显示前启用系统保护，并依次寻找选区下、上、侧面及其他显示器的空位；全屏或用户拖入选区仍保持排除捕获。 本轮控制条按用户要求改为透明四角的 12px 圆角矩形，原生排除和避让保留。",
     "cases": [
       "TX-43",
       "TX-46"
     ],
-    "coverage": "recorderLayout 单测覆盖下方、底边、负坐标和全屏；recorder-overlay 源码 E2E 真实框选录制，将洋红控制条移入绿色录区后解码 MP4，核对底图比例及无洋红像素。其他系统版本、DPI 与多屏需人工验收。 2.1.0 引擎补充验证角像素 alpha=0、原生按键效果显示、停止后效果视图与专属输入订阅释放；底图置顶排除无关窗口遮挡。"
+    "coverage": "已修复；真实区域视频解码验证通过。recorderLayout 单测覆盖下方、底边、负坐标和全屏；recorder-overlay 源码 E2E 真实框选录制，将洋红控制条移入绿色录区后解码 MP4，核对底图比例及无洋红像素。其他系统版本、DPI 与多屏需人工验收。 2.1.0 引擎补充验证角像素 alpha=0、原生按键效果显示、停止后效果视图与专属输入订阅释放；底图置顶排除无关窗口遮挡。"
   },
   {
     "id": "BUG-MEDIA-TOOL-ENTRY-ROUTING",
     "title": "新增媒体子组件被宿主误当纯系统指令，清单存在但正文不显示",
-    "status": "已修复；真实宿主入口与媒体源码 E2E 通过",
+    "status": "verified",
     "cause": "只有 plugin.json 和 Vue 路由新增，宿主 commands.ts 的工具视图白名单与首帧高度映射没有同步登记。",
     "fix": "补齐图片/视频与录屏快捷入口的宿主路由和初始高度，开发文档要求四处一致登记，使用真实 launch 验证。",
     "cases": [
       "TX-47"
     ],
-    "coverage": "media-batch 源码 E2E 从宿主逐项进入，等待真实媒体文件行，核对三栏、字体、主题、处理及旧页面关闭。"
+    "coverage": "已修复；真实宿主入口与媒体源码 E2E 通过。media-batch 源码 E2E 从宿主逐项进入，等待真实媒体文件行，核对三栏、字体、主题、处理及旧页面关闭。"
   },
   {
     "id": "BUG-RECORDER-REFERENCE-INTERACTION",
     "title": "上一版录屏仅近似双栏，缺少原版来源、区域确认和自动保存交互",
-    "status": "已完成；相关源码 E2E 及单测通过，用户视觉/设备验收保留",
+    "status": "verified",
     "cause": "按功能摘要设计界面，没有完整对照用户提供的 2.1.0；使用缩略图宫格、下拉倒计时和每次保存对话框，区域松开即开始。",
     "fix": "对照隔离参考渲染重写页面与选区：全屏大图、窗口图标列表、3–9 秒分段和中心倒计时、区域直接进入并可八向调整后确认、原版设置卡片与九位置、自动保存与停止定位；控制条继续圆角和捕获排除，启动链完成后完整清理。",
     "cases": [
       "TX-48"
     ],
-    "coverage": "media-batch 检查来源布局、倒计时、窗口选项、设备拒绝和设置卡片/颜色/Emoji/位置；recorder-overlay 真实确认区域和视频解码；tools-recorder-web 验证自动保存、定位、倒计时及区域取消、进程退出。"
+    "coverage": "已完成；相关源码 E2E 及单测通过，用户视觉/设备验收保留。media-batch 检查来源布局、倒计时、窗口选项、设备拒绝和设置卡片/颜色/Emoji/位置；recorder-overlay 真实确认区域和视频解码；tools-recorder-web 验证自动保存、定位、倒计时及区域取消、进程退出。"
   },
   {
     "id": "BUG-MEDIA-OUTPUT-SOURCE-DIRECTORY",
     "title": "媒体批处理固定输出下载目录，无法默认逐个保存到源文件同级",
-    "status": "已完成；相关源码 E2E 及单测通过，用户视觉/设备验收保留",
+    "status": "verified",
     "cause": "原处理请求只有一个全局输出目录，无法表达多目录来源、合并首项与剪贴板无源路径。",
     "fix": "新增按工具独立持久化的 source/custom 输出方式，默认各源文件父目录，合并取首项，剪贴板回退下载目录；宿主登记各输出卷的暂存准备并在取消/完成后等待清理，保留原文件和旧自定义路径，排他发布兼容非硬链接文件系统。",
     "cases": [
       "TX-49"
     ],
-    "coverage": "media-batch 实际验证多目录输出、合并归首项、图片/视频独立默认、自定义切换及取消清理；mediaOperations 验证排他复制和不覆盖结果。"
+    "coverage": "已完成；相关源码 E2E 及单测通过，用户视觉/设备验收保留。media-batch 实际验证多目录输出、合并归首项、图片/视频独立默认、自定义切换及取消清理；mediaOperations 验证排他复制和不覆盖结果。"
   },
   {
     "id": "BUG-FINDER-EXPERT-SETTINGS-CLUTTER",
     "title": "文件搜索将正则混入安装指引并暴露难懂的命名实例输入",
-    "status": "已优化；源码设置专项通过",
+    "status": "verified",
     "cause": "搜索行为选项和连接排错放在同一块，缺少含义解释；普通用户不需要手动填写实例。",
     "fix": "移除命名实例与常规权限说明块；自动连接默认和 1.5a，旧命名配置只读兼容回退；正则与大小写改成带示例说明的搜索方式分组，并保存选项。",
     "cases": [
       "TX-50"
     ],
-    "coverage": "tools-expanded 验证安装指引无复选框、实例字段不存在、搜索方式说明与持久化、唯一关闭按钮；Everything 原生桥接及查询组装单测保持通过。"
+    "coverage": "已优化；源码设置专项通过。tools-expanded 验证安装指引无复选框、实例字段不存在、搜索方式说明与持久化、唯一关闭按钮；Everything 原生桥接及查询组装单测保持通过。"
   },
   {
     "id": "BUG-TOOLS-CATALOG-DUPLICATES",
     "title": "工具同功能指令重复、相关操作分散且大量共用图标",
-    "status": "已修复；源码专项通过，视觉/多屏/DPI 保留人工验收",
+    "status": "verified",
     "cause": "清单把中英文同义名都作为独立普通指令，没有展示分类；图片、录屏和识别沿用截图或文件夹图标。",
     "fix": "每项功能保留唯一中文文字入口，保留各类匹配输入；13 类聚合展示并保留原功能菜单身份；37 个功能使用独立有许可来源的图标。",
     "cases": [
       "TX-51"
     ],
-    "coverage": "toolFeatureGroups、tools-catalog，视觉与多 DPI 待人工验收。"
+    "coverage": "已修复；源码专项通过，视觉/多屏/DPI 保留人工验收。toolFeatureGroups、tools-catalog，视觉与多 DPI 待人工验收。"
   },
   {
     "id": "BUG-TOOLS-TASKBAR-IDENTITY",
     "title": "工具子组件打开后无任务栏入口或原生图标",
-    "status": "已修复；源码专项通过，视觉/多屏/DPI 保留人工验收",
+    "status": "verified",
     "cause": "嵌入工具复用隐藏任务栏的搜索宿主；独立内容窗口和控制条未提供功能图标，分离仅使用插件总图标。",
     "fix": "可见正文发布任务栏身份，退出时恢复；分离、直接分离及独立窗口使用对应本地 PNG 和 Windows AppID。",
     "cases": [
       "TX-52"
     ],
-    "coverage": "tools-catalog 遍历全部 14 个正文及媒体直达入口、两种分离、独立便签/悬浮/标记/窗口信息；20 个窗口的实际 setIcon 像素、Windows WM_GETICON 句柄及真实 setSkipTaskbar 调用均通过；tools-recorder-web 另检查真实录制控制条。其他平台与多屏/DPI、任务栏分组策略保留人工项。"
+    "coverage": "已修复；源码专项通过，视觉/多屏/DPI 保留人工验收。tools-catalog 遍历全部 14 个正文及媒体直达入口、两种分离、独立便签/悬浮/标记/窗口信息；20 个窗口的实际 setIcon 像素、Windows WM_GETICON 句柄及真实 setSkipTaskbar 调用均通过；tools-recorder-web 另检查真实录制控制条。其他平台与多屏/DPI、任务栏分组策略保留人工项。"
   },
   {
     "id": "BUG-SETTINGS-SHORTCUT-DEFAULTS",
     "title": "设置分类混乱且快捷键缺省启用，黑名单和调试日志保留裁剪前入口",
-    "status": "已修复；源码专项与单测覆盖，跨平台视觉保留人工项",
+    "status": "fixed",
     "cause": "呼出与全屏设置散落通用页，宿主不同按键入口各自默认启用；黑名单指令和调试日志收集仍在运行，托盘重复显示设置入口。",
     "fix": "快捷键集中内置页，所有应用级按键初始关闭且运行时按显式 true 启用；通用面板提前、开发者折叠，完整删除黑名单运行链与日志页/收集器/API，保留文件日志；托盘左键打开设置，右键只保留游戏模式、重启、退出。",
     "cases": [
       "TX-53"
     ],
-    "coverage": "settings-cleanup 检查真实页面默认值、Ctrl+D 开关即时生效、托盘和旧 API 删除；dndManager 验证免打扰策略，native-shutdown 验证真实退出；多平台/DPI 与其他快捷键逐项手感待人工验收。"
+    "coverage": "已修复；源码专项与单测覆盖，跨平台视觉保留人工项。settings-cleanup 检查真实页面默认值、Ctrl+D 开关即时生效、托盘和旧 API 删除；dndManager 验证免打扰策略，native-shutdown 验证真实退出；多平台/DPI 与其他快捷键逐项手感待人工验收。"
   },
   {
     "id": "BUG-LOCAL-EDITION-INITIAL-COMMANDS",
     "title": "首次启动设置指令默认全部暴露且缺少常用工具固定项",
-    "status": "已修复；默认值与已有选择保留均有单测和源码覆盖",
+    "status": "verified",
     "cause": "沿用上游空禁用列表与空面板固定列表，未建立精简版首次初始化规则。",
     "fix": "仅在对应键不存在时禁用设置来源全部普通/匹配指令，并按截图、剪贴板、便签、文件搜索、录屏顺序固定；用户保存的空列表仍保留。黑名单失效引用按内置插件身份清理。",
     "cases": [
       "TX-54"
     ],
-    "coverage": "localEditionDefaults 验证全部匹配类型与五项真实图标、幂等及已有空列表；settings-cleanup 验证设置页两类指令均禁用；startupDataMigrations 验证清理不误伤第三方与原始配置。"
+    "coverage": "已修复；默认值与已有选择保留均有单测和源码覆盖。localEditionDefaults 验证全部匹配类型与五项真实图标、幂等及已有空列表；settings-cleanup 验证设置页两类指令均禁用；startupDataMigrations 验证清理不误伤第三方与原始配置。"
   },
   {
     "id": "BUG-DATA-ROOT-RELOCATION",
     "title": "数据缓存目录固定在用户目录，缺少完整资料迁移入口",
-    "status": "已实现；真实源码退出重启验证通过，跨卷与故障设备验收保留",
+    "status": "verified",
     "cause": "路径只由默认 .ztools 或启动环境决定，界面不能调整；在线搬动 LMDB 或只改缓存路径不能完整保留插件资料。",
     "fix": "新增通用目录选择与退出迁移，独立进程复制整个根并逐文件校验，空目录发布及位置记录最后切换；原件保留，统一 userData/sessionData 并复用宿主路径重定位，路径失效直接失败。",
     "cases": [
       "TX-55"
     ],
-    "coverage": "dataLocation 覆盖目录嵌套、非空、联接、复制失败、二次迁移和私有同名文件保留；settings-cleanup 真实重启后验证数据库、插件版本与私有字节、宿主路径和会话根。跨卷、权限、掉电及大数据量待设备验收。"
+    "coverage": "已实现；真实源码退出重启验证通过，跨卷与故障设备验收保留。dataLocation 覆盖目录嵌套、非空、联接、复制失败、二次迁移和私有同名文件保留；settings-cleanup 真实重启后验证数据库、插件版本与私有字节、宿主路径和会话根。跨卷、权限、掉电及大数据量待设备验收。"
   },
   {
     "id": "BUG-GENERAL-SETTING-CONTROL-COMPRESSION",
     "title": "通用设置翻译入口被压成两行，匹配说明冗长且秒数框过宽",
-    "status": "已调整；源码视觉检查完成，触发键专项单测通过，未运行 E2E",
+    "status": "verified",
     "cause": "描述与操作区共用可收缩布局，翻译按钮允许断行；通用输入框最小宽度为 250，短数值也被拉长；文案固定指称中键，表单旧高度与宿主推算初值也不一致。",
     "fix": "操作区不收缩、描述可换行，翻译按钮保持单行；精简说明且不写死中键；秒数框独立覆盖旧最小宽度为 96，插件正文默认/回退/主动重置与宿主统一采用共享 540 常量，保留自定义配置。",
     "cases": [
       "TX-56"
     ],
-    "coverage": "默认尺寸和较窄源码设置窗口、默认高度输入位置均直接截图查看，秒数框实测 96 CSS 像素，按钮为 nowrap，表单及宿主初值为 540；按用户要求不运行 E2E，触发键逻辑另见 BUG-CLIPBOARD-FALLBACK-TRIGGER。其他 DPI 和显示器保留人工验收。"
+    "coverage": "已调整；源码视觉检查完成，触发键专项单测通过，未运行 E2E。默认尺寸和较窄源码设置窗口、默认高度输入位置均直接截图查看，秒数框实测 96 CSS 像素，按钮为 nowrap，表单及宿主初值为 540；按用户要求不运行 E2E，触发键逻辑另见 BUG-CLIPBOARD-FALLBACK-TRIGGER。其他 DPI 和显示器保留人工验收。"
   },
   {
     "id": "BUG-CLIPBOARD-FALLBACK-TRIGGER",
     "title": "最近复制内容只在默认中键触发时用于超级面板匹配",
-    "status": "已修复；按用户要求新增专项测试并纳入回归集",
+    "status": "fixed",
     "cause": "宿主读取近期复制快照时额外检查 middle 且非长按，改用右键长按或前进/后退键后，无选区会丢失该回退内容。",
     "fix": "所有已配置的超级面板触发键都读取同一有效时限的主动复制快照，仍先等待当前选区复制，只有没有新内容时才回退；复制过期或时限为 0 不回退。",
     "cases": [
       "TX-57"
     ],
-    "coverage": "superPanelClipboardTrigger 的 17 项用例直接驱动已登记的原生回调及真实宿主异步捕获链；clipboard-trigger 回归组连同剪贴板时效和游戏模式测试共 35 项通过。覆盖七种按键配置、切换、选区优先、过期/0 秒、图片/文件、屏蔽和取消；未运行 E2E，原生长按识别与跨应用设备行为留作人工验收。"
+    "coverage": "已修复；按用户要求新增专项测试并纳入回归集。superPanelClipboardTrigger 的 17 项用例直接驱动已登记的原生回调及真实宿主异步捕获链；clipboard-trigger 回归组连同剪贴板时效和游戏模式测试共 35 项通过。覆盖七种按键配置、切换、选区优先、过期/0 秒、图片/文件、屏蔽和取消；未运行 E2E，原生长按识别与跨应用设备行为留作人工验收。"
   },
   {
     "id": "BUG-INTERACTION-SURFACE-TRANSPARENCY",
     "title": "快捷键吸顶栏、菜单和工具弹窗透字",
-    "status": "已修复；有源码视觉 E2E",
+    "status": "verified",
     "cause": "吸顶栏没有底色且受滚动容器内边距影响；其他菜单、消息和工具表头/确认条直接使用透明页面色或半透明背景，便签纸张 opacity 还作用到选项菜单。",
     "fix": "固定页签与滚动正文分区，整页切换撤下旧内容；真正覆盖正文的弹层使用不透明主题底色，语义色叠在实色上。便签选项脱离纸张透明度层，保留页面材质、选区、画布、遮罩及窗口圆角的透明用途。",
     "cases": [
@@ -2007,538 +2051,548 @@
       "TX-59",
       "TX-60"
     ],
-    "coverage": "overlay-surfaces 专项现为 5 个源码 E2E 通过，48 次分区/遮挡像素检查及 1 次菜单透明反例有效；新增聚焦/失焦 × 明暗 × 三种材质的分区、留白透明通道验证，整页详情检查旧导航隐藏。前轮 122 文件静态盘点与未逐项执行的业务范围见 interaction-surfaces.md。"
+    "coverage": "已修复；有源码视觉 E2E。overlay-surfaces 专项现为 5 个源码 E2E 通过，48 次分区/遮挡像素检查及 1 次菜单透明反例有效；新增聚焦/失焦 × 明暗 × 三种材质的分区、留白透明通道验证，整页详情检查旧导航隐藏。前轮 122 文件静态盘点与未逐项执行的业务范围见 interaction-surfaces.md。"
   },
   {
     "id": "BUG-MATERIAL-PAGE-COLOR-BLOCK",
     "title": "激活窗口时固定页签及整页详情出现实色色块",
-    "status": "已修复；有真实焦点切换源码 E2E，原生最终观感待预览验收",
+    "status": "verified",
     "cause": "上一轮将不透明覆盖层背景同时用于固定导航和整页详情，未区分叠放与独立布局；原生材质随窗口激活变化，固定实色仅在失焦底色变浅后才融合。",
     "fix": "页签与列表使用独立布局及裁剪，页面留白恢复材质；整页详情切换在离场开始隐藏旧内容，市场分类退后立即隐藏，数据导航只在主级显示。保留真正弹层的不透明底色。",
     "cases": [
       "TX-58",
       "TX-61"
     ],
-    "coverage": "12 组明暗/材质/真实焦点组合各检查三个滚动位置，16 处页签或详情留白 PNG 透明通道符合预期；当前 Windows 单屏 1397×786 DIP、scaleFactor 1.375。WebContents 不含 DWM 最终合成，不能将透明通道检查宣称为原生视觉全验收；其他 DPI/多屏和市场分类业务保留人工边界。"
+    "coverage": "已修复；有真实焦点切换源码 E2E，原生最终观感待预览验收。12 组明暗/材质/真实焦点组合各检查三个滚动位置，16 处页签或详情留白 PNG 透明通道符合预期；当前 Windows 单屏 1397×786 DIP、scaleFactor 1.375。WebContents 不含 DWM 最终合成，不能将透明通道检查宣称为原生视觉全验收；其他 DPI/多屏和市场分类业务保留人工边界。"
   },
   {
     "id": "BUG-PLUGIN-BACKGROUND-RESIDENCY",
     "title": "第三方插件退出后长期保留页面与模型，Provider 隐藏调用结束不回收",
-    "status": "已修复；第三方、Provider并发及相邻工具源码回归通过",
+    "status": "verified",
     "cause": "旧宿主按退出保活和跟随启动设置缓存页面，后台Provider装载没有调用所有权与最后一次释放边界。",
     "fix": "统一session-v1前台清理与有限任务；移除预加载设置，隐藏能力引用计数和并发装载合并，调用完成释放；独立可见子窗口独立归属，隐藏或最小化回收。",
     "cases": [
       "TX-65"
     ],
-    "coverage": "third-party-lifecycle源码E2E验证8次32MiB实际分配后页面/缓存归零、后台保存重进、超时、独立窗口、并发Provider最后调用后回收；内存数量与设备观感边界见performance-audit。"
+    "coverage": "已修复；第三方、Provider并发及相邻工具源码回归通过。third-party-lifecycle源码E2E验证8次32MiB实际分配后页面/缓存归零、后台保存重进、超时、独立窗口、并发Provider最后调用后回收；内存数量与设备观感边界见performance-audit。"
   },
   {
     "id": "BUG-PLUGIN-MARKET-SOURCE-MIXING",
     "title": "更换插件市场时原市场目录缓存与服务入口仍可能回退",
-    "status": "已修复；独立市场CI发布与真实源码联网安装通过",
+    "status": "verified",
     "cause": "旧在线聚合、下载、评论接口及持久目录共用原市场数据，没有独立来源边界。",
     "fix": "仅请求DwenChen/TabDo-plugins静态索引，缓存使用独立键，合并在途索引并约束2MiB/15秒；校验session-v1与实际包清单，移除旧评论入口。",
     "cases": [
       "TX-66"
     ],
-    "coverage": "localMarket、httpRequestResources验证唯一来源、平台、索引协议、在途合并、超时及大小限制；市场CI和端到端安装结果按本轮记录补充。 本轮tabdo-market实际从新仓库读取索引、下载v1.0.0发布包、安装并保存/退出/重进保留数据通过；新包清单一致性检查生效。"
+    "coverage": "已修复；独立市场CI发布与真实源码联网安装通过。localMarket、httpRequestResources验证唯一来源、平台、索引协议、在途合并、超时及大小限制；市场CI和端到端安装结果按本轮记录补充。 本轮tabdo-market实际从新仓库读取索引、下载v1.0.0发布包、安装并保存/退出/重进保留数据通过；新包清单一致性检查生效。"
   },
   {
     "id": "BUG-BRAND-ICON-SMALL",
     "title": "TabDo 鼠标图标在任务栏与托盘中主体过小且带不必要的背景",
-    "status": "已修复并随2.0.1发布；透明与格式、源码托盘及预览核验通过",
+    "status": "verified",
     "cause": "鼠标仅占原画布约46%宽度，圆角底板与箭头占用可视空间，细线条经小尺寸缩放后不够清楚。",
     "fix": "透明SVG仅保留鼠标，主体扩至约77%宽度和98%高度，强化滚轮及轮廓；所有品牌衍生图与多尺寸ICO同步。",
     "cases": [
       "TX-67"
     ],
-    "coverage": "branding分组复用托盘源码Electron回归；另核对透明通道、ICO帧与小尺寸浅深底比较，exe资源更新及预览数据保留结果据本轮记录。2.0.1云端成品的九帧图标与主界面/设置/托盘PNG逐字节匹配源文件；固定项缓存、升级安装和其他DPI保留人工边界。"
+    "coverage": "已修复并随2.0.1发布；透明与格式、源码托盘及预览核验通过。branding分组复用托盘源码Electron回归；另核对透明通道、ICO帧与小尺寸浅深底比较，exe资源更新及预览数据保留结果据本轮记录。2.0.1云端成品的九帧图标与主界面/设置/托盘PNG逐字节匹配源文件；固定项缓存、升级安装和其他DPI保留人工边界。"
   },
   {
     "id": "BUG-PLUGIN-DELAYED-REPAINT-DESTROYED",
     "title": "引导快速切换工具时延迟重绘访问已释放视图，弹出主进程错误框并阻塞测试",
-    "status": "已修复；生命周期单测及23步、24步源码引导回归通过",
+    "status": "verified",
     "cause": "重绘通过 setImmediate 恢复旧尺寸，但旧工具退出后 Electron 会清空 view.webContents，回调仍直接调用 isDestroyed。",
     "fix": "重绘捕获所属 WebContents，并在下一 tick 校验存活、视图身份及中间尺寸；源代码测试入口未捕获异常时记录并失败退出，避免模态错误框。",
     "cases": [
       "TX-74"
     ],
-    "coverage": "viewRepaint 三项用例覆盖正常跨 tick 恢复、销毁并清空属性、布局变化不回退；usage-guide 源码专项验证真实快速切换及清理通过。"
+    "coverage": "已修复；生命周期单测及23步、24步源码引导回归通过。viewRepaint 三项用例覆盖正常跨 tick 恢复、销毁并清空属性、布局变化不回退；usage-guide 源码专项验证真实快速切换及清理通过。"
   },
   {
     "id": "BUG-GUIDE-TEACHING-WINDOW-COVERED",
     "title": "教学设置页可能被其他应用覆盖，无法继续操作",
-    "status": "已修复；源码引导交互通过，跨应用置顶观感保留人工验收",
+    "status": "verified",
     "cause": "全屏提示覆盖层置顶，但镂空区域中的真实教学设置窗口未同步置顶。",
     "fix": "每次定位当前教学目标时将隔离实例所属设置与工具窗口置顶，并保持提示覆盖层在上方；退出隔离实例时一并释放，不更改正式窗口。",
     "cases": [
       "TX-73",
       "TX-76"
     ],
-    "coverage": "24步源码引导在置顶处理下完成设置、识别、搜索与清理；其他应用及多显示器下的原生遮挡与焦点观感需人工验收。"
+    "coverage": "已修复；源码引导交互通过，跨应用置顶观感保留人工验收。24步源码引导在置顶处理下完成设置、识别、搜索与清理；其他应用及多显示器下的原生遮挡与焦点观感需人工验收。"
   },
   {
     "id": "BUG-GUIDE-ENTRY-HEADING-SPACING",
     "title": "关于页使用引导标题左侧偏移且介绍文字占据过多版面",
-    "status": "已调整；源码截图、引导专项、设置构建及预览资源核验通过",
+    "status": "verified",
     "cause": "引导组件独有装饰图标和flex间距，标题未沿用关于页其他分节的普通文本布局；介绍段落重复覆盖欢迎页内容。",
     "fix": "标题恢复普通h3，移除未使用图标及其safelist；按用户要求删除整段功能介绍，保留目录清理说明和按钮。",
     "cases": [
       "TX-77"
     ],
-    "coverage": "复用usage-guide源码专项的关于页截图核对可见区域；未为低影响样式新增独立测试，其他DPI和材质保留人工验收。"
+    "coverage": "已调整；源码截图、引导专项、设置构建及预览资源核验通过。复用usage-guide源码专项的关于页截图核对可见区域；未为低影响样式新增独立测试，其他DPI和材质保留人工验收。"
   },
   {
     "id": "BUG-GUIDE-PREVIEW-PHYSICAL-RESOURCES",
     "title": "免安装引导窗口内容空白且透明覆盖层阻塞桌面点击",
-    "status": "已修复；资源回归、完整源码引导和免安装物理资源启动探针通过",
+    "status": "verified",
     "cause": "同步器只新增展开cjs/exe等资源，引导却从app.asar.unpacked加载HTML、CSS和界面JS；核验器只检查归档字节，未验证这些物理文件。窗口又在文档完成事件就显示，未等待实际内容就绪。",
     "fix": "全部resources按打包策略物理展开并核验磁盘字节；界面渲染回执前覆盖窗保持隐藏，失败/超时自动释放并传回诊断，Esc可退出。",
     "cases": [
       "TX-78",
       "PV-03"
     ],
-    "coverage": "portablePreviewResources覆盖仅存在归档内和物理缺页的失败；usage-guide-startup源码探针覆盖缺页、缺脚本超时、首帧显示及按钮退出，并可指向免安装展开目录验证相同加载路径。"
+    "coverage": "已修复；资源回归、完整源码引导和免安装物理资源启动探针通过。portablePreviewResources覆盖仅存在归档内和物理缺页的失败；usage-guide-startup源码探针覆盖缺页、缺脚本超时、首帧显示及按钮退出，并可指向免安装展开目录验证相同加载路径。"
   },
   {
     "id": "BUG-GUIDE-CLIPBOARD-SESSION",
     "title": "剪贴板教学代替用户复制且重开易阻塞，工具特性只体验第一步",
-    "status": "已重做；单测、真实实操主线与原生窗口专项通过",
+    "status": "verified",
     "cause": "练习禁用鼠标触发却代替用户写剪贴板，步骤反复装配同工具；并发恢复与无界DOM等待缺乏取消边界，完成条件只覆盖初始动作。",
     "fix": "手动选文复制、独占鼠标实操面板；同工具子步共享前台会话，恢复合并、有界等待与代次取消；剪贴板收藏搜索、便签样式收展等50个小步骤分别检测真实结果，按控件和菜单矩形动态高亮。参数准备要求明确非默认目标，网页快开直接保存默认名称不计完成。",
     "cases": [
       "TX-79"
     ],
-    "coverage": "usageGuideVerification、usageGuideRuntime、superPanelClipboardTrigger与全量729项单测通过；usage-guide真实复制、中键呼出、细分剪贴板与便签、媒体和提供商主线通过，完成和跳过独立记录。多屏与其他DPI保留人工验收。"
+    "coverage": "已重做；单测、真实实操主线与原生窗口专项通过。usageGuideVerification、usageGuideRuntime、superPanelClipboardTrigger与全量729项单测通过；usage-guide真实复制、中键呼出、细分剪贴板与便签、媒体和提供商主线通过，完成和跳过独立记录。多屏与其他DPI保留人工验收。"
   },
   {
     "id": "BUG-GUIDE-FIRST-START-CHOICE",
     "title": "首次安装只定位关于入口，未直接显示可拒绝的全屏教学欢迎",
-    "status": "已修复；源码首次启动、拒绝清理和重启回归通过",
+    "status": "verified",
     "cause": "首次资料初始化只打开关于中的入口，没有启动全屏欢迎流程。",
     "fix": "首次全新资料直接启动独立欢迎页，用户可开始或拒绝退出；记录已提示状态，重启不重复弹出，关于保留重新进入入口。",
     "cases": [
       "TX-79"
     ],
-    "coverage": "usage-guide-startup真实自动欢迎、拒绝后目录清理、正式资料哨兵和重启不重复通过；旧资料升级继续保留原有选择。"
+    "coverage": "已修复；源码首次启动、拒绝清理和重启回归通过。usage-guide-startup真实自动欢迎、拒绝后目录清理、正式资料哨兵和重启不重复通过；旧资料升级继续保留原有选择。"
   },
   {
     "id": "BUG-GUIDE-SETTINGS-COVERS-TOOLS",
     "title": "旧设置页置顶未释放，从图片编辑开始覆盖真实教学工具",
-    "status": "已修复；真实OS点击、窗口命中与实际屏幕回归通过",
+    "status": "verified",
     "cause": "旧设置窗口提升后一直保留前台，同一宿主换工具又按窗口ID缓存提升；点击提示卡还会触发Windows主工具失焦隐藏。旧测试能通过CDP操作被遮挡页面，没有证明屏幕显示正确工具。",
     "fix": "工具教学前关闭隔离实例旧设置窗口，正式关于窗在欢迎接管后收起并在结束后重开；新工具按页面身份重申层级。仅向本次准确登记的教学卡片转移焦点时保留工具，外部失焦沿原逻辑，退出撤销。验证原生窗口命中目标HWND并保留实际屏幕证据。",
     "cases": [
       "TX-80"
     ],
-    "coverage": "usage-guide最终主线52份原生可见性记录通过，图片标记、图片处理、裁剪及后续课程实际屏幕核对正确工具；真实点击恢复保留同一页面和66%参数，再按要求改为50%继续。修复前CDP通过只作为结果链证据；其他DPI与多屏保留人工验收。"
+    "coverage": "已修复；真实OS点击、窗口命中与实际屏幕回归通过。usage-guide最终主线52份原生可见性记录通过，图片标记、图片处理、裁剪及后续课程实际屏幕核对正确工具；真实点击恢复保留同一页面和66%参数，再按要求改为50%继续。修复前CDP通过只作为结果链证据；其他DPI与多屏保留人工验收。"
   },
   {
     "id": "BUG-GUIDE-NATIVE-DIALOG-OWNERSHIP",
     "title": "全屏教学覆盖层可能挡住真实选图保存，手动选择的File缺少原生路径",
-    "status": "已修复；真实打开取消、选图成功与标注保存专项通过",
+    "status": "verified",
     "cause": "教学覆盖层长期置顶且检查继续运行，原生模态没有独立让位边界；受控选择器创建的JS File不能由Electron解析出原生文件路径。",
     "fix": "模态scope合并嵌套并暂停检查、暂隐覆盖层，结束恢复且退出后禁止复活；文件导入跟随会话取消，WeakMap记录用户明确选择的实际File路径，不改变正式实例原API。独立图片标记保存使用同一边界并默认定位练习输出。",
     "cases": [
       "TX-80"
     ],
-    "coverage": "scope取消/重入、file-input退役/重复、正常API直通和文件路径单测通过；源码原生鼠标直接命中工具后打开Windows选择器，实际Esc取消、路径选择成功及Enter保存PNG，覆盖层原生隐藏/恢复均通过。二维码组件会清空输入，路径在change捕获时核验。"
+    "coverage": "已修复；真实打开取消、选图成功与标注保存专项通过。scope取消/重入、file-input退役/重复、正常API直通和文件路径单测通过；源码原生鼠标直接命中工具后打开Windows选择器，实际Esc取消、路径选择成功及Enter保存PNG，覆盖层原生隐藏/恢复均通过。二维码组件会清空输入，路径在change捕获时核验。"
   },
   {
     "id": "BUG-FLOATING-RELAY-HOST-CONTROLS",
     "title": "文本浮窗缺少中转能力，常驻开关位置不统一且图标重复",
-    "status": "已修复；698项单测及相关源码窗口回归通过",
+    "status": "verified",
     "cause": "旧文本列表仅接收显式文本，常驻开关由子组件布局，与置顶共用图钉。",
     "fix": "中转支持文本图片文件及新复制、排序、预览和关闭清理；开发者声明能力，由宿主标题栏统一提供窗口加号开关。",
     "cases": [
       "TX-83"
     ],
-    "coverage": "floating-relay通过真实系统鼠标把文本拖至独立textarea，把图片PNG和文件一起拖到drop.files；验证排序、取消全选、自动追加、关闭删除临时图片且保留原文件。clipboard-interactions核对便签撤销/重做、右键菜单及常驻隐藏与明确关闭。其他DPI、多屏及外部接收应用保留人工验收。"
+    "coverage": "已修复；698项单测及相关源码窗口回归通过。floating-relay通过真实系统鼠标把文本拖至独立textarea，把图片PNG和文件一起拖到drop.files；验证排序、取消全选、自动追加、关闭删除临时图片且保留原文件。clipboard-interactions核对便签撤销/重做、右键菜单及常驻隐藏与明确关闭。其他DPI、多屏及外部接收应用保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-CAPTURE-CONTROLS",
     "title": "演示录制前缺少输入选择、预览按键失败、项目目录只读且回收请求提权",
-    "status": "已修复；单测、源码专项及免安装预览同步核验通过，原先系统拒绝原因保留边界",
+    "status": "verified",
     "cause": "按键开关只在录制中挂载；预览展开目录独立解析uiohook-napi时缺少node-gyp-build，纯按键样本写入固定中心坐标；项目目录按钮仅打开文件夹，录制目录保存又覆盖设备偏好；预览画布未隐藏悬停系统指针。Electron Windows回收接口主动启用提权提示；当前预览目录权限正常且隔离素材删除成功，原始系统拒绝原因未直接复现。",
     "fix": "录制前独立选择鼠标/按键并提前配置，复用宿主输入单例；键盘与鼠标轨迹分开派生，画布悬停隐藏系统指针；项目目录真实选择且共用偏好写入队列。Windows以无提权回收接口和不可永久删除守卫处理当前事务，失败恢复并显示原因，列表不执行遗留删除。",
     "cases": [
       "TX-110"
     ],
-    "coverage": "TX-110；8文件41项单测通过，控制条/目录/物理按键独立录制/真实系统回收、录制交接/音轨/导出、导入及教程源码专项通过。主题间距大于10 CSS像素。当前预览根权限检查正常，原先系统拒绝未直接复现；真实驱动、其他DPI及多屏保留人工边界。"
+    "coverage": "已修复；单测、源码专项及免安装预览同步核验通过，原先系统拒绝原因保留边界。TX-110；8文件41项单测通过，控制条/目录/物理按键独立录制/真实系统回收、录制交接/音轨/导出、导入及教程源码专项通过。主题间距大于10 CSS像素。当前预览根权限检查正常，原先系统拒绝未直接复现；真实驱动、其他DPI及多屏保留人工边界。"
   },
   {
     "id": "BUG-PRESENTATION-NATIVE-CURSOR-RECYCLE",
     "title": "演示原始素材仍含系统指针，Windows回收报源访问拒绝，音频关闭斜线方向相反",
-    "status": "已修复并同步预览；用户原故障环境待复测",
+    "status": "fixed",
     "cause": "上一轮仅隐藏编辑预览悬停指针；用户原始WebM确认已包含系统指针，浏览器忽略cursor约束。旧窗口/白底捕获测试的阳性对照也为零，不能证明排除系统指针。Windows回收报0x80270021，即源安全访问拒绝；现有DACL完整控制不能保证Shell回收检查通过。系统音频沿用图标库的反向关闭斜线。",
     "fix": "Windows使用WGC显式关闭系统指针合成，不支持时明确失败。相机/选定麦克风预先并行准备并共用开始任务，按原生前置量和真实画面时长对齐输入、相机及声音，完整发布后进入编辑器。源安全拒绝时复制到当前用户临时目录继承新权限，系统回收成功后才移除旧暂存；失败恢复且不改原权限。系统音频与麦克风共用关闭斜线。",
     "cases": [
       "TX-111"
     ],
-    "coverage": "TX-111：39项相关单测通过；原生指针阳性1247像素、原始帧0像素，完整相机/声音/输入同步及导出通过；工作区隔离路径首次源拒绝注入后使用真实系统回收副本成功。旧素材需重新录制，未删除用户原故障文件；跨盘、多显示器、其他DPI及物理驱动保留人工边界。"
+    "coverage": "已修复并同步预览；用户原故障环境待复测。TX-111：39项相关单测通过；原生指针阳性1247像素、原始帧0像素，完整相机/声音/输入同步及导出通过；工作区隔离路径首次源拒绝注入后使用真实系统回收副本成功。旧素材需重新录制，未删除用户原故障文件；跨盘、多显示器、其他DPI及物理驱动保留人工边界。"
   },
   {
     "id": "BUG-PRESENTATION-TIMELINE-INTERACTIONS",
     "title": "演示时间轴自动适配、剪刀只分割录屏、切口大间隙且摄像头不入轨",
-    "status": "已修复并同步预览；全量单测与相关源码流程通过",
+    "status": "verified",
     "cause": "显示区间随总时长重置；分割命令仅按游标寻找录屏；片段显示人为内缩24px并绘制竖条，摄像头区间未接入轨道。",
     "fix": "鼠标采集固定启用；关闭摄像头使用统一按钮；自定义比例与比例滑块、毫秒游标和固定刻度；统一片段菜单和按选区分割，摄像头素材补缺失独立区间，取消录屏间隙与竖条。",
     "cases": [
       "TX-114"
     ],
-    "coverage": "TX-114：117文件784项单测通过；控制条、导入、完整录制导出、轨道编辑保存重开及本地教程5个不同源码专项分批通过。覆盖摄像头自动入轨、选区分割、连续切口、毫秒时间、比例保持、横向滚动、菜单静音/删除和明暗截图；其他DPI、触控与长录制保留人工边界。"
+    "coverage": "已修复并同步预览；全量单测与相关源码流程通过。TX-114：117文件784项单测通过；控制条、导入、完整录制导出、轨道编辑保存重开及本地教程5个不同源码专项分批通过。覆盖摄像头自动入轨、选区分割、连续切口、毫秒时间、比例保持、横向滚动、菜单静音/删除和明暗截图；其他DPI、触控与长录制保留人工边界。"
   },
   {
     "id": "BUG-PRESENTATION-TIMELINE-ARRANGEMENT",
     "title": "演示缩放帧图错位、滚动后留白命中片段且轨道与片段排序受限",
-    "status": "已修复并同步预览；全量单测及源码轨道和导入专项通过",
+    "status": "verified",
     "cause": "帧图按可见范围采样却铺满整段；拖动依赖变换后矩形，手工移动DOM又触发拖动库布局补偿吞掉位移。摄像头包装层未参与统一布局且片段命中覆盖留白；轨道顺序写死，其他轨道的片段只允许在旧邻居之间移动，底部空间不足。",
     "fix": "可见窗口独立定位取帧，按指针位移拖动，限制片段命中并统一摄像头布局；轨道名称支持拖放和键盘排列并保存到项目，同轨支持跨邻居移动及插入换位，移除录屏菜单前后移动；提高轨道区并收紧留白。",
     "cases": [
       "TX-115"
     ],
-    "coverage": "TX-115；全量117文件787项单测及源码轨道、导入专项通过。覆盖真实标题拖动/键盘与保存重开、两路视频缩放帧图更新、第三轨可见、录屏换位、摄像头右段插入首位并保留源偏移和滚动留白定位；最终编译和预览状态见本轮记录。其他DPI、多屏、触控和长视频解码保留人工验收。"
+    "coverage": "已修复并同步预览；全量单测及源码轨道和导入专项通过。TX-115；全量117文件787项单测及源码轨道、导入专项通过。覆盖真实标题拖动/键盘与保存重开、两路视频缩放帧图更新、第三轨可见、录屏换位、摄像头右段插入首位并保留源偏移和滚动留白定位；最终编译和预览状态见本轮记录。其他DPI、多屏、触控和长视频解码保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-TIMELINE-FEEDBACK",
     "title": "演示拖动缺少落点、视频选中被帧图盖住、固定刻度点击穿透且取帧延迟",
-    "status": "已修复并同步预览；全量单测及源码轨道、导入和教程专项通过",
+    "status": "verified",
     "cause": "固定刻度设置pointer-events:none，滚动后点击穿透到下方片段；选择阴影绘在图片下方。取帧采用全局串行队列、重新创建解码器并等待整组及150ms防抖，连续平移改变全部采样时间；轨道和片段没有可视落点，音频标题仅使用名称。",
     "fix": "固定刻度直接接收定位事件，视频帧上方绘制明显轮廓；整轨按上下边缘显示插入线、片段共用最终解析结果显示目标框，名称旁隐藏手柄。固定源时间块与二倍采样网格共享缓存，两路独立解码、取消旧定位并逐帧更新；每源128帧，离开编辑前台释放。音频悬停补充毫秒起止和时长。",
     "cases": [
       "TX-116"
     ],
-    "coverage": "TX-116；全量118文件791项单测及完整源码轨道、导入和教程专项通过。最终暖缓存横移中位数54.5ms且四次不新增解码；验证轨道/片段落点、选中轮廓、滚动后固定刻度定位和音频标题，退出编辑时图片节点、源、解码器及缓存均为0。预览状态据本轮记录；其他DPI、多屏、触控、冷素材与长录制保留人工验收。"
+    "coverage": "已修复并同步预览；全量单测及源码轨道、导入和教程专项通过。TX-116；全量118文件791项单测及完整源码轨道、导入和教程专项通过。最终暖缓存横移中位数54.5ms且四次不新增解码；验证轨道/片段落点、选中轮廓、滚动后固定刻度定位和音频标题，退出编辑时图片节点、源、解码器及缓存均为0。预览状态据本轮记录；其他DPI、多屏、触控、冷素材与长录制保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-ZOOM-PLACEMENT-CONTROLS",
     "title": "演示缩放空位无法自由添加、预览时长不一致且按键需手动应用",
-    "status": "已修复并同步预览；相关43项单测与轨道、导入、教程源码专项通过",
+    "status": "verified",
     "cause": "缩放放置强制完整两秒，悬停只预览一秒，短空位被拒绝且错误描述为英文；按键生成仅在侧栏按钮触发。",
     "fix": "鼠标落点预览与提交共用可用区间解析器，短空隙自动缩短且不覆盖已有片段；按键自动入轨，开关独立保存显示状态与内容，统一检查器和工具栏提示。",
     "cases": [
       "TX-117"
     ],
-    "coverage": "TX-117；相关4文件43项单测、轨道/导入/教程3个源码专项通过。覆盖尾部及相邻短空位、预览提交一致、占用区选择、中文悬停与音量弹窗、自动按键及显示开关保存重开、真实叠加节点撤下恢复、音频滑条与分割素材偏移，以及相邻排序和资源回收。其他DPI、触控及长录制保留人工验收。"
+    "coverage": "已修复并同步预览；相关43项单测与轨道、导入、教程源码专项通过。TX-117；相关4文件43项单测、轨道/导入/教程3个源码专项通过。覆盖尾部及相邻短空位、预览提交一致、占用区选择、中文悬停与音量弹窗、自动按键及显示开关保存重开、真实叠加节点撤下恢复、音频滑条与分割素材偏移，以及相邻排序和资源回收。其他DPI、触控及长录制保留人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-HISTORY-SCOPE",
     "title": "演示撤销遗漏轨道排列与摄像头、选区切换消耗历史并破坏重做",
+    "status": "verified",
     "cause": "历史只截取部分片段数组，同时把选区作为编辑比较，未记录完整持久状态，也未合并指针手势。",
     "fix": "完整编辑模型入栈，选区只保留为恢复上下文；加载补轨建立基线、一次拖动合并提交，恢复全部外观、轨道与摄像头状态。",
-    "status": "已修复；单测与源码专项通过",
     "cases": [
       "TX-118"
     ],
-    "coverage": "TX-118覆盖完整历史、素材关联/独立回收、重置及选中反馈；119文件798项单测与4个源码专项通过，明暗主题正文截图已人工核对。"
+    "coverage": "已修复；单测与源码专项通过。TX-118覆盖完整历史、素材关联/独立回收、重置及选中反馈；119文件798项单测与4个源码专项通过，明暗主题正文截图已人工核对。"
   },
   {
     "id": "BUG-PRESENTATION-MISSING-MEDIA-PROJECTS",
     "title": "原始录制删除后项目素材缺失，英文全局错误残留且项目回收使用旧Windows接口",
+    "status": "verified",
     "cause": "项目未提供引用关系与缺失状态，打开失败写入全局错误；删除项目仍走可能请求提权或拒绝访问的旧回收入口。",
     "fix": "读取清单生成素材关联，原始录制删除前确认影响并释放当前媒体；缺失项目显示局部恢复/删除提示，项目及附属文件独立事务回收并在失败时恢复。",
-    "status": "已修复；单测与源码专项通过",
     "cases": [
       "TX-118"
     ],
-    "coverage": "TX-118覆盖完整历史、素材关联/独立回收、重置及选中反馈；119文件798项单测与4个源码专项通过，明暗主题正文截图已人工核对。"
+    "coverage": "已修复；单测与源码专项通过。TX-118覆盖完整历史、素材关联/独立回收、重置及选中反馈；119文件798项单测与4个源码专项通过，明暗主题正文截图已人工核对。"
   },
   {
     "id": "BUG-PRESENTATION-INSPECTOR-FEEDBACK",
     "title": "按键及缩放重置不完整、箭头菜单松散且单选外观缺少明确反馈，残留英文文案",
+    "status": "verified",
     "cause": "按键检查器没有共享重置，缩放只恢复运动效果；箭头沿用大圆按钮，共用Tag默认选中底色不明显，硬编码与原生对话框绕过中文字典。",
     "fix": "补齐检查器重置、紧凑箭头方向与四种外观，公共ChoiceItem统一强调内轮廓；审校共享控件、片段库、项目及字幕、权限、原生选择器文案，外部故障统一提供中文说明。",
-    "status": "已修复；单测与源码专项通过",
     "cases": [
       "TX-118"
     ],
-    "coverage": "TX-118覆盖完整历史、素材关联/独立回收、重置及选中反馈；119文件798项单测与4个源码专项通过，明暗主题正文截图已人工核对。"
+    "coverage": "已修复；单测与源码专项通过。TX-118覆盖完整历史、素材关联/独立回收、重置及选中反馈；119文件798项单测与4个源码专项通过，明暗主题正文截图已人工核对。"
   },
   {
     "id": "BUG-PRESENTATION-ANNOTATION-MOVED-PREVIEW",
     "title": "注释片段移离游标后预览编辑方框消失，菜单与旋转能力不完整",
-    "status": "已修复；相关单测、源码专项及生产编译通过，预览已同步并保留485个原有资料与插件文件",
+    "status": "verified",
     "cause": "注释预览按当前时间过滤，选中与移动边界后未将游标定位到新片段；缺少通用旋转模型和手柄，右键操作按类型不一致。",
     "fix": "选中或片段边界变化时定位到有效预览时间，手动浏览不强制定位；旋转接入项目、导出和历史，统一六类片段复制粘贴删除并保留素材与词时间。视频内部粘贴按时间插入保留后半段效果，并拆分跨插入点的效果；新增单测覆盖不丢失原注释。",
     "cases": [
       "TX-119"
     ],
-    "coverage": "presentationFragments单测与presentation-fragments源码专项覆盖移动、旋转、缩放、片段副本、导出像素和连续撤销重做；其他DPI、多屏与触控留作人工边界。"
+    "coverage": "已修复；相关单测、源码专项及生产编译通过，预览已同步并保留485个原有资料与插件文件。presentationFragments单测与presentation-fragments源码专项覆盖移动、旋转、缩放、片段副本、导出像素和连续撤销重做；其他DPI、多屏与触控留作人工边界。"
   },
   {
     "id": "BUG-PRESENTATION-AUDIO-RATIO-ENGLISH",
     "title": "音频编辑标题及原始比例仍显示Audio、Native",
-    "status": "已修复；相关单测、源码专项及生产编译通过，预览已同步并保留485个原有资料与插件文件",
+    "status": "verified",
     "cause": "音频分类缺少中文翻译时由内部标识大写兜底，比例展示函数仍返回上游英文名称。",
     "fix": "补齐音频及相邻分类中文翻译，未知分类使用中文兜底；原始与自定义比例统一中文展示，保留内部native标识和数值计算。",
     "cases": [
       "TX-119"
     ],
-    "coverage": "presentation-fragments源码专项检查音频编辑标题、原始比例菜单和保存值，以及文件设置删除指定说明后的正文；其他DPI留作人工边界。"
+    "coverage": "已修复；相关单测、源码专项及生产编译通过，预览已同步并保留485个原有资料与插件文件。presentation-fragments源码专项检查音频编辑标题、原始比例菜单和保存值，以及文件设置删除指定说明后的正文；其他DPI留作人工边界。"
   },
   {
     "id": "BUG-PRESENTATION-INSPECTOR-HIERARCHY",
     "title": "按键滚动条与其他编辑菜单不一致，子选项和说明字号/颜色混用",
-    "status": "已修复；803项单测、五个编辑专项及补充裁切重置/教程源码回归、生产编译通过；本地预览已同步，保留492个原有资料与插件文件",
+    "status": "verified",
     "cause": "独立检查器遗漏共享滚动条；界面标题、普通选项和描述依赖不同HeroUI与局部字号，部分开关按包含说明的整块内容居中；场景和摄像头保留重复旧入口。",
     "fix": "集中定义14/13/12/11px层级与正文/描述色，所有正文共用细滚动条；设置行对齐标题，可见开关轨道单独验收；高级和通用设置共用折叠；重排并精简场景和摄像头，同时保留项目既有选择与参数。",
     "cases": [
       "TX-120"
     ],
-    "coverage": "presentation-inspector与相邻导入、历史、轨道、片段源码专项验证实际正文、计算字号、可见开关对齐、明暗截图及撤销重做；其他DPI、多屏与触控待人工验收。"
+    "coverage": "已修复；803项单测、五个编辑专项及补充裁切重置/教程源码回归、生产编译通过；本地预览已同步，保留492个原有资料与插件文件。presentation-inspector与相邻导入、历史、轨道、片段源码专项验证实际正文、计算字号、可见开关对齐、明暗截图及撤销重做；其他DPI、多屏与触控待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-DEFAULTS-LEAK",
     "title": "新录制沿用上个项目设置，部分分类重置恢复了旧偏好",
-    "status": "已修复；809项单测及6项源码回归通过，预览已同步并保留518个资料与插件文件",
+    "status": "verified",
     "cause": "项目外观持续写入全局偏好，新素材仅清空轨道；场景、光标和摄像头重置从持久偏好读取目标，缩放通用参数与按键完整样式未全部重置。",
     "fix": "新项目及分类重置统一使用出厂模型，仅跨项目应用选项继续持久化；明确默认值，保留其他分类、素材和剪辑。",
     "cases": [
       "TX-121"
     ],
-    "coverage": "TX-121：presentationDefaults与presentation-defaults覆盖默认模型隔离、逐栏重置的实际保存、裁剪取消/完成及撤销重做、完整重载/重开后的鼠标拖轨与Esc取消；相邻轨道、导入、检查器、历史和教程专项通过。其他DPI/多屏/触控留待人工验收。"
+    "coverage": "已修复；809项单测及6项源码回归通过，预览已同步并保留518个资料与插件文件。TX-121：presentationDefaults与presentation-defaults覆盖默认模型隔离、逐栏重置的实际保存、裁剪取消/完成及撤销重做、完整重载/重开后的鼠标拖轨与Esc取消；相邻轨道、导入、检查器、历史和教程专项通过。其他DPI/多屏/触控留待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-REOPEN-TRACK-DRAG",
     "title": "重新进入演示项目后轨道名称拖动失效",
-    "status": "已修复；809项单测及6项源码回归通过，预览已同步并保留518个资料与插件文件",
+    "status": "verified",
     "cause": "轨道名依赖浏览器原生HTML拖放及dataTransfer，缺少所属指针的捕获、取消与焦点中断清理；本轮同页重开基线可通过，完整退入场边界单独回归。",
     "fix": "轨道名改用当前指针捕获，按可见行边界显示落点；松手一次提交，取消、失焦或卸载清理，保留键盘排序。",
     "cases": [
       "TX-121"
     ],
-    "coverage": "TX-121：presentationDefaults与presentation-defaults覆盖默认模型隔离、逐栏重置的实际保存、裁剪取消/完成及撤销重做、完整重载/重开后的鼠标拖轨与Esc取消；相邻轨道、导入、检查器、历史和教程专项通过。其他DPI/多屏/触控留待人工验收。"
+    "coverage": "已修复；809项单测及6项源码回归通过，预览已同步并保留518个资料与插件文件。TX-121：presentationDefaults与presentation-defaults覆盖默认模型隔离、逐栏重置的实际保存、裁剪取消/完成及撤销重做、完整重载/重开后的鼠标拖轨与Esc取消；相邻轨道、导入、检查器、历史和教程专项通过。其他DPI/多屏/触控留待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-3D-CROP-BACKGROUND",
     "title": "3D变焦将放大局部作为卡片旋转，额外露出背景",
-    "status": "已修复；817项单测及变焦、教程源码专项通过，预览已同步并保留543个现有资料与插件文件",
+    "status": "verified",
     "cause": "镜头先将当前放大画面裁为输出画幅，着色器又将该画幅当作屏幕平面边界；采样坐标未反映取景变换，子滤镜也提前裁切画外内容。",
     "fix": "按逆投影视口保留完整原录屏平面所需内容，以实际采样原点换算坐标，同步运动模糊输入并在退出时恢复；仅真实录屏边缘自然露出背景。",
     "cases": [
       "TX-123"
     ],
-    "coverage": "TX-123：presentation-camera-framing覆盖逆投影范围、极端角度、真实宿主5倍预览无额外背景，两套导出器与两种GPU后端16组原录屏射线像素均匹配，包含偏心裁剪、真实边缘和画外内容；相邻历史、项目重开和光学检查通过。其他DPI、多屏、触控及高分辨率极端镜头性能待人工验收。"
+    "coverage": "已修复；817项单测及变焦、教程源码专项通过，预览已同步并保留543个现有资料与插件文件。TX-123：presentation-camera-framing覆盖逆投影范围、极端角度、真实宿主5倍预览无额外背景，两套导出器与两种GPU后端16组原录屏射线像素均匹配，包含偏心裁剪、真实边缘和画外内容；相邻历史、项目重开和光学检查通过。其他DPI、多屏、触控及高分辨率极端镜头性能待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-CAMERA-EMPTY-TRACK",
     "title": "摄像头删空后仍占据空轨道，侧栏残留文件和无效编辑选项",
-    "status": "已修复；821项单测及7个相关源码专项、生产编译通过，预览已同步并保留543个资料与插件文件",
+    "status": "verified",
     "cause": "删除只过滤segments，轨道和检查器仍按sourcePath判断是否存在摄像头素材，未联动最终片段删除。",
     "fix": "删除最终片段解除当前项目来源引用，空区间不渲染整轨；无片段侧栏只提供导入，禁用重置，磁盘原件保留且由完整项目历史恢复。",
     "cases": [
       "TX-124"
     ],
-    "coverage": "presentation-editor-followup分组检查部分与最终删除、源偏移、重开不补轨、撤销重做和重新导入；实际结果见本轮维护记录。"
+    "coverage": "已修复；821项单测及7个相关源码专项、生产编译通过，预览已同步并保留543个资料与插件文件。presentation-editor-followup分组检查部分与最终删除、源偏移、重开不补轨、撤销重做和重新导入；实际结果见本轮维护记录。"
   },
   {
     "id": "BUG-PRESENTATION-RULER-INSPECTOR-RESET",
     "title": "点击时间尺或留白定位会把编辑菜单切回场景",
-    "status": "已修复；821项单测及7个相关源码专项、生产编译通过，预览已同步并保留543个资料与插件文件",
+    "status": "verified",
     "cause": "浏览时间同时调用所有类型的清除选区回调，片段取消选择会触发场景分类回退。",
     "fix": "时间尺及留白定位只更新媒体时间，保留当前片段选区和检查器；选中注释或变焦时按片段有效区间定位，手动浏览不会被强制拉回。",
     "cases": [
       "TX-124"
     ],
-    "coverage": "presentation-editor-followup源码专项检查变焦、注释及摄像头检查器的时间定位和上下文保留；实际结果见本轮维护记录。"
+    "coverage": "已修复；821项单测及7个相关源码专项、生产编译通过，预览已同步并保留543个资料与插件文件。presentation-editor-followup源码专项检查变焦、注释及摄像头检查器的时间定位和上下文保留；实际结果见本轮维护记录。"
   },
   {
     "id": "BUG-PRESENTATION-RESET-PHANTOM-AUDIO",
     "title": "摄像头重置生成两条旧虚拟音频轨，出现历史按钮且无法删除",
-    "status": "已修复；821项单测及7个相关源码专项、生产编译通过，预览已同步并保留543个资料与插件文件",
+    "status": "verified",
     "cause": "重置规范化实时状态时遗漏音频可见性迁移版本，将showSourceAudio=false再次按旧格式迁为true，已独立编辑来源于是重复显示旧虚拟音频条。",
     "fix": "当前重置使用已迁移版本，读取已独立编辑来源时强制关闭旧虚拟条并修复历史错误状态；移除旧音频独立编辑按钮，保留独立音频及删除结果。",
     "cases": [
       "TX-124"
     ],
-    "coverage": "相关单测覆盖有无版本的旧错误状态；源码专项核对重置前后完整音频和录屏模型、独立音频删除、撤销重做与项目重开。实际结果见本轮维护记录。"
+    "coverage": "已修复；821项单测及7个相关源码专项、生产编译通过，预览已同步并保留543个资料与插件文件。相关单测覆盖有无版本的旧错误状态；源码专项核对重置前后完整音频和录屏模型、独立音频删除、撤销重做与项目重开。实际结果见本轮维护记录。"
   },
   {
     "id": "BUG-PRESENTATION-EFFECT-REORDER-EXPANSION",
     "title": "录屏分割重排后变焦扩展、重叠，独立声音被隐式移动或裁剪",
+    "status": "verified",
     "cause": "关联效果用最早和最晚端点包围分离区间；渲染自动补足最小时长及音频全长约束，插入素材仍平移独立声音。",
     "fix": "关联效果按保留源画面分别映射，只合并相邻区间；移除渲染自动改写及独立声音锚点平移，统一关联轨道规则。",
-    "status": "已修复；827项单测与4项相关源码专项分批通过，预览已同步并按用户指示重置，564个原资料文件完整备份",
     "cases": [
       "TX-125"
     ],
-    "coverage": "TX-125：实际四段录屏分割和拖动、关联变焦精确拆段、10ms短段保留、独立声音及摄像头不随重排/删除改变、字幕源投影、六类重复选择起点、连续六注释可见及类型图标、单步撤销重做和保存重开；最终结果见2026-11-07记录。其他DPI、多屏、触控与主观手感待人工验收。"
+    "coverage": "已修复；827项单测与4项相关源码专项分批通过，预览已同步并按用户指示重置，564个原资料文件完整备份。TX-125：实际四段录屏分割和拖动、关联变焦精确拆段、10ms短段保留、独立声音及摄像头不随重排/删除改变、字幕源投影、六类重复选择起点、连续六注释可见及类型图标、单步撤销重做和保存重开；最终结果见2026-11-07记录。其他DPI、多屏、触控与主观手感待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-ANNOTATION-ADDITION-VISIBILITY",
     "title": "连续新增注释不可见，所有注释片段使用气泡图标",
+    "status": "verified",
     "cause": "新增路径采用不同轨道策略，快捷键可在同轨重叠；新增轨道未自动揭示，类型字段未传给片段图标。",
     "fix": "新增及粘贴共用空闲导轨分配，选区滚动到最近可见位置；文字、图片、箭头、模糊、马赛克、聚焦及按键图标按类型显示。",
-    "status": "已修复；827项单测与4项相关源码专项分批通过，预览已同步并按用户指示重置，564个原资料文件完整备份",
     "cases": [
       "TX-125"
     ],
-    "coverage": "TX-125：实际四段录屏分割和拖动、关联变焦精确拆段、10ms短段保留、独立声音及摄像头不随重排/删除改变、字幕源投影、六类重复选择起点、连续六注释可见及类型图标、单步撤销重做和保存重开；最终结果见2026-11-07记录。其他DPI、多屏、触控与主观手感待人工验收。"
+    "coverage": "已修复；827项单测与4项相关源码专项分批通过，预览已同步并按用户指示重置，564个原资料文件完整备份。TX-125：实际四段录屏分割和拖动、关联变焦精确拆段、10ms短段保留、独立声音及摄像头不随重排/删除改变、字幕源投影、六类重复选择起点、连续六注释可见及类型图标、单步撤销重做和保存重开；最终结果见2026-11-07记录。其他DPI、多屏、触控与主观手感待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-AUDIO-METER-RETIREMENT",
     "title": "麦克风菜单退出或准备失败后保留设备与音频上下文",
-    "status": "已修复；单测、控制条及完整生命周期回归通过",
+    "status": "verified",
     "cause": "音频上下文在resume完成后才登记；恢复期间退出会遗漏清理，失败分支不释放已取得设备。",
     "fix": "每个effect独立持有设备，恢复前登记上下文，迟到及失败时释放，分析上限每秒20次。",
     "cases": [
       "TX-132"
     ],
-    "coverage": "TX-132；迟到授权、恢复中退出与重开、恢复失败和分析频率均有单测；控制条及三轮会话退出与重开源码验收通过。"
+    "coverage": "已修复；单测、控制条及完整生命周期回归通过。TX-132；迟到授权、恢复中退出与重开、恢复失败和分析频率均有单测；控制条及三轮会话退出与重开源码验收通过。"
   },
   {
     "id": "BUG-PRESENTATION-DECODER-RETIREMENT",
     "title": "导出解码队列满时销毁挂起，迟到加载和帧可保留资源",
-    "status": "已修复；单测、五轮真实满队列及两套渲染器迟到准备退出通过",
+    "status": "verified",
     "cause": "销毁只置cancelled未唤醒背压等待；异步准备和输出没有取消边界。后端已取消定时器仍留在集合，owner销毁监听普通退出未解除。",
     "fix": "销毁先取消全部等待并关闭解码器，晚到加载不重启、输出帧立即关闭；定时器成对移除，退出解除监听。",
     "cases": [
       "TX-132"
     ],
-    "coverage": "TX-132；7项顺序解码测试与2项定时器回归；真实WebCodecs五轮满队列退出及两套渲染器背景/摄像头迟到准备取消，标准及现代实际导出通过。"
+    "coverage": "已修复；单测、五轮真实满队列及两套渲染器迟到准备退出通过。TX-132；7项顺序解码测试与2项定时器回归；真实WebCodecs五轮满队列退出及两套渲染器背景/摄像头迟到准备取消，标准及现代实际导出通过。"
   },
   {
     "id": "BUG-PRESENTATION-AUDIO-PACKET-JITTER",
     "title": "逐包QPC抖动导致连续音频被插入静音或裁掉采样",
-    "status": "已修复；原生回归及两轮真实双音轨同步全部通过",
+    "status": "verified",
     "cause": "每个WASAPI包直接按QPC计算输出位置，忽略设备帧计数的连续性，微小时钟波动变成PCM内容跳变。",
     "fix": "可靠首包QPC锚定连续设备帧位置，时间戳错误沿样本时钟推进，真正丢包或设备重置重新校准；不降低声音参考匹配和一帧同步验收标准。",
     "cases": [
       "TX-132"
     ],
-    "coverage": "TX-132；原生时钟覆盖正负QPC抖动、无效时间戳、真实缺口与设备重置；两轮八处真实音频测点最大偏差约0.273ms，相关度0.961至0.964，一帧标准保持不变。长时硬件时钟漂移及其他驱动待人工验收。"
+    "coverage": "已修复；原生回归及两轮真实双音轨同步全部通过。TX-132；原生时钟覆盖正负QPC抖动、无效时间戳、真实缺口与设备重置；两轮八处真实音频测点最大偏差约0.273ms，相关度0.961至0.964，一帧标准保持不变。长时硬件时钟漂移及其他驱动待人工验收。"
   },
   {
     "id": "BUG-PRESENTATION-CURSOR-ZOOM-SCALE",
     "title": "高倍率变焦时录制光标尺寸失衡",
-    "status": "已修复",
+    "status": "fixed",
     "cause": "光标图形原先跟随相机等比放大，首次完全抵消后在高倍率下又显得偏小。",
     "fix": "保留热点场景坐标，按当前镜头倍率补偿图形并让高倍率下的屏幕尺寸小幅增长。",
-    "cases": ["TX-146"],
-    "coverage": "presentation-preview-polish 对比真实预览中同一文字光标在 1× 和 5× 的像素高度。"
+    "cases": [
+      "TX-146"
+    ],
+    "coverage": "已修复。presentation-preview-polish 对比真实预览中同一文字光标在 1× 和 5× 的像素高度。"
   },
   {
     "id": "BUG-PRESENTATION-HUD-PREVIEW-OFF-BACKGROUND",
     "title": "悬浮预览关闭按钮静止时与菜单背景混在一起",
-    "status": "已修复",
+    "status": "fixed",
     "cause": "关闭状态的幽灵按钮只在悬停时绘制底色。",
     "fix": "指针移开时在关闭态使用现有悬停主题色。",
-    "cases": ["TX-146"],
-    "coverage": "presentation-controls 验证真实控制条内悬浮预览关闭、指针移开后保留底色及明暗主题截图。"
+    "cases": [
+      "TX-146"
+    ],
+    "coverage": "已修复。presentation-controls 验证真实控制条内悬浮预览关闭、指针移开后保留底色及明暗主题截图。"
   },
   {
     "id": "BUG-PRESENTATION-PLAYBACK-TOOLTIPS",
     "title": "编辑工具启用时缺少提示，提示层与原生全屏Esc冲突",
-    "status": "已修复；轨道提示、音量弹层及全屏Esc与实际导出通过",
+    "status": "verified",
     "cause": "启用按钮未放入Tooltip.Trigger，播放条title未生成可见提示；共用提示后其Esc处理先于原生全屏的冒泡监听。",
     "fix": "共用PlaybackAction提示组件，保留按钮和弹层交互；原生全屏从窗口捕获阶段处理Esc，对话框和菜单保留优先级。",
     "cases": [
       "TX-132"
     ],
-    "coverage": "presentation-tracks验证自动变焦、分割、播放和音量四项真实悬停与点击，presentation-visual-effects验证一键Esc退出、预览及实际导出；结果见当轮记录。"
+    "coverage": "已修复；轨道提示、音量弹层及全屏Esc与实际导出通过。presentation-tracks验证自动变焦、分割、播放和音量四项真实悬停与点击，presentation-visual-effects验证一键Esc退出、预览及实际导出；结果见当轮记录。"
   },
   {
     "id": "BUG-PRESENTATION-LIBRARY-PATH-ALIAS",
     "title": "Windows短路径或同目录别名使合法录制素材回收被错误拒绝",
-    "status": "已修复；本地事务及真实回收验证通过，云端复核进行中",
+    "status": "verified",
     "cause": "仅将素材库根目录规范为真实长路径，选择仍以短路径父目录做字符串比较，指定事务结束也使用原始路径作为键。",
     "fix": "按真实父目录与原文件名统一删除、恢复和指定回收身份，缓存同批父目录解析；拒绝外部目录及其别名，不要求恢复时原文件存在。",
     "cases": [
       "TX-133"
     ],
-    "coverage": "presentationRecordingLibrary覆盖真实文件事务、同库别名跨入口恢复与指定回收、外部别名拒绝；presentation-controls覆盖实际系统回收与失败回退。"
+    "coverage": "已修复；本地事务及真实回收验证通过，云端复核进行中。presentationRecordingLibrary覆盖真实文件事务、同库别名跨入口恢复与指定回收、外部别名拒绝；presentation-controls覆盖实际系统回收与失败回退。"
   },
   {
     "id": "BUG-PORTABLE-PREVIEW-PROCESS-CHECK",
     "title": "预览进程查询失败时可能继续替换资源或移动资料",
-    "status": "已修复",
+    "status": "fixed",
     "cause": "PowerShell CIM 查询的非终止错误可能留下零进程输出，脚本无法区分查询失败和已退出。",
     "fix": "同步和重置均令查询错误终止，只接受明确的零进程结果。",
-    "cases": ["TX-137"],
-    "coverage": "受限环境直接验证进程查询失败时拒绝；预览资源和重置夹具覆盖已退出后的程序及资料保护。"
+    "cases": [
+      "TX-137"
+    ],
+    "coverage": "已修复。受限环境直接验证进程查询失败时拒绝；预览资源和重置夹具覆盖已退出后的程序及资料保护。"
   },
   {
     "id": "BUG-CALL-AI-CLEAN-CI-RUNTIME-FIXTURE",
     "title": "干净的云端检出在打包前缺少呼叫AI进程测试使用的程序",
-    "status": "已修复",
+    "status": "fixed",
     "cause": "两项 Job Object 单测直接运行未提交的内置 Node，云端单测先于运行时生成。",
     "fix": "用测试运行器 Node 启动真实子进程，收到启动标记后再触发取消。",
-    "cases": ["TX-138"],
-    "coverage": "callAiRuntime 验证子树回收、取消与关闭，内置 Node 和 Python 仍由源码 E2E 和发布包验证。"
+    "cases": [
+      "TX-138"
+    ],
+    "coverage": "已修复。callAiRuntime 验证子树回收、取消与关闭，内置 Node 和 Python 仍由源码 E2E 和发布包验证。"
   },
   {
     "id": "BUG-CALL-AI-PACKAGED-NPM",
     "title": "Windows 发行包缺少内置 Node 的 npm 与 npx 运行文件",
-    "status": "已修复",
+    "status": "fixed",
     "cause": "Electron Builder 的应用依赖收集忽略内置 Node 目录下的嵌套 node_modules，导致 npm.cmd 存在而实际入口及模块缺失。",
     "fix": "Windows afterPack 复制官方 Node 的完整 npm 树，并从成品目录验证 npm、npx 和 pip 的版本命令。",
-    "cases": ["TX-139"],
-    "coverage": "用 1.5.1 发布 ZIP 的运行时复现缺失，再运行 afterPack 验证 CLI。核对修正后发行 ZIP 的 npm 和 npx 路径及运行。"
+    "cases": [
+      "TX-139"
+    ],
+    "coverage": "已修复。用 1.5.1 发布 ZIP 的运行时复现缺失，再运行 afterPack 验证 CLI。核对修正后发行 ZIP 的 npm 和 npx 路径及运行。"
   },
   {
     "id": "BUG-ANNOTATION-TRANSFORM-SELECT-STATE",
     "title": "截图聚光灯与框选马赛克无法拖动缩放，图片标记的非笔触标记也不能调整位置和大小",
-    "status": "已修复",
+    "status": "fixed",
     "cause": "图片标记只支持新增撤销项，没有命中、拖动与缩放通路；截图原生命中测试整体跳过马赛克，并按工具禁用聚光灯/序号/荧光笔的命中，确认选区后又强制切到拖拽工具，使拖动与放置在不同工具下互相抢占。",
     "fix": "图片标记增加非笔触标记的命中、整体拖动、八向/端点缩放和独立选中浮层，撤销改为整份历史快照；截图原生移除马赛克跳过与按工具禁用命中的分支，聚光灯/框选马赛克可整块点选并缩放，选中态保留八手柄，确认选区后保持未选中工具的选择态，区域工具内部点击仍用于新建。",
     "cases": [
       "TX-171"
     ],
-    "coverage": "新增图片标记拖动/缩放源码 E2E 覆盖命中、拖动、撤销和手柄缩放；截图原生已编译并在源码覆盖层人工确认未选中工具的选择态、矩形绘制与拖动，聚光灯与框选马赛克的拖动缩放手感仍待真机复核。"
+    "coverage": "已修复。新增图片标记拖动/缩放源码 E2E 覆盖命中、拖动、撤销和手柄缩放；截图原生已编译并在源码覆盖层人工确认未选中工具的选择态、矩形绘制与拖动，聚光灯与框选马赛克的拖动缩放手感仍待真机复核。"
   },
   {
     "id": "BUG-ANNOTATION-TEXT-SELECT-INPUT-RACE",
     "title": "图片标记中点击已有文本框会同时选中并弹出新的文字输入框",
-    "status": "已修复；源码图片标记 E2E 通过",
+    "status": "verified",
     "cause": "画布指针按下时文字工具分支位于命中测试之前，点击已有文本框会直接进入新建输入，文本框的选中与拖动被文字输入抢占。",
     "fix": "指针按下统一先命中已有非笔触标记：文字工具点中文本框时先选中并可拖动，点击空白才按文字工具新建输入；选中框与文字输入不再由同一次点击触发。",
     "cases": [
       "TX-172"
     ],
-    "coverage": "image-annotation-transform 源码 E2E 在文字提交后点击文本框，断言输入框保持隐藏、选中框可见、标记数不变，并拖动选中框验证位移。"
+    "coverage": "已修复；源码图片标记 E2E 通过。image-annotation-transform 源码 E2E 在文字提交后点击文本框，断言输入框保持隐藏、选中框可见、标记数不变，并拖动选中框验证位移。"
   },
   {
     "id": "BUG-ANNOTATION-ERASER-MASK-PATH",
     "title": "先用橡皮擦再用聚光灯时，旧擦除路径会出现在压暗遮罩中",
-    "status": "已修复；源码图片标记 E2E 通过",
+    "status": "verified",
     "cause": "有橡皮擦时把马赛克与聚光灯遮罩和标记画在同一透明层上，橡皮擦的 destination-out 会按提交顺序擦穿之后创建的遮罩，留下亮色旧路径。",
     "fix": "先在马赛克与聚光灯之后再把原图效果落到画布，标记层单独合成；橡皮擦只在该层内按历史顺序擦除标记，不再影响压暗或马赛克遮罩。",
     "cases": [
       "TX-173"
     ],
-    "coverage": "image-annotation-transform 源码 E2E 用画笔加橡皮擦制造缺口，再覆盖聚光灯，断言擦除路径与相邻压暗区域亮度一致且清晰区域保持纯白。"
+    "coverage": "已修复；源码图片标记 E2E 通过。image-annotation-transform 源码 E2E 用画笔加橡皮擦制造缺口，再覆盖聚光灯，断言擦除路径与相邻压暗区域亮度一致且清晰区域保持纯白。"
   },
   {
     "id": "BUG-ANNOTATION-DELETE-KEY",
     "title": "图片标记选中的非笔触标记无法用 Delete 删除",
-    "status": "已修复；源码图片标记 E2E 通过",
+    "status": "verified",
     "cause": "图片标记只有工具切换与撤销/复制等快捷键，选中态没有删除通路；快捷键守卫还按事件目标是否为输入框判断，文字提交后隐藏的输入框可能保留焦点，导致 Delete 与工具快捷键被忽略。",
     "fix": "选中标记后按 Delete 或 Backspace 删除并写入整份历史快照，删除后退出选中态；拖动或缩放中忽略删除键。快捷键守卫改为按文字输入框是否可见判断，输入框隐藏后快捷键仍作用于画布。",
     "cases": [
       "TX-174"
     ],
-    "coverage": "image-annotation-transform 源码 E2E 选中文字后 Delete，断言数量减一、选中框隐藏，再次 Delete 不变化，撤销恢复数量；输入法候选期间 Delete 仍交给输入框未在自动化中覆盖。"
+    "coverage": "已修复；源码图片标记 E2E 通过。image-annotation-transform 源码 E2E 选中文字后 Delete，断言数量减一、选中框隐藏，再次 Delete 不变化，撤销恢复数量；输入法候选期间 Delete 仍交给输入框未在自动化中覆盖。"
   },
   {
     "id": "BUG-INTERCONNECT-WINDOW-ICON",
     "title": "互联传输窗口与任务栏显示工具总图标而不是互联传输专属图标",
-    "status": "已修复；图标资源需在预览中人工确认",
+    "status": "fixed",
     "cause": "进度窗与设备选择窗用功能码 interconnect-transfer 读取 icons/<功能码>.png，但图标目录只有 interconnect.png，nativeImage 为空后回退到 tools.png。",
     "fix": "补充 icons/interconnect-transfer.png（沿用互联图标），使窗口 title 栏与任务栏身份读取到专属图标；插件清单仍指向 icons/interconnect.png。",
     "cases": [
       "TX-175"
     ],
-    "coverage": "工具插件重新构建后同步预览，核对 app.asar.unpacked 内的图标文件与插件清单；标题栏和任务栏外观需人工确认。"
+    "coverage": "已修复；图标资源需在预览中人工确认。工具插件重新构建后同步预览，核对 app.asar.unpacked 内的图标文件与插件清单；标题栏和任务栏外观需人工确认。"
   },
   {
     "id": "BUG-SPOTLIGHT-BRUSH-ALTERNATE-FILL",
     "title": "截图聚光灯笔触的清晰区出现成片镂空与斑驳",
-    "status": "已修复；原生已重编译，覆盖层待人工复核",
+    "status": "fixed",
     "cause": "笔触聚光灯把每个采样点的圆和连接四边形加入同一个 GDI+ GraphicsPath，路径默认使用 FillModeAlternate，重叠区域按奇偶抵消，压暗遮罩在笔触内部形成镂空。",
     "fix": "构建路径前设置 Gdiplus::FillModeWinding，并保持四边形顶点与椭圆同向，使重叠胶囊按绕向取并集，清晰区连续。",
     "cases": [
       "TX-177"
     ],
-    "coverage": "原生模块重编译并核验可加载；笔触清晰区连续性、快速拖动与高 DPI 需在源码覆盖层人工验证。"
+    "coverage": "已修复；原生已重编译，覆盖层待人工复核。原生模块重编译并核验可加载；笔触清晰区连续性、快速拖动与高 DPI 需在源码覆盖层人工验证。"
   }
 ]

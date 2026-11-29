@@ -303,7 +303,7 @@ export class PluginManager {
     if (!isToolsPluginPath(pluginPath)) return this.declaredViewHeight(pluginPath, featureCode)
     return (
       {
-        'qrcode-scan': 340,
+        'qrcode-scan': 270,
         'call-ai': CALL_AI_VIEW_HEIGHT,
         'folder-break': 180,
         'file-renamer': 580,

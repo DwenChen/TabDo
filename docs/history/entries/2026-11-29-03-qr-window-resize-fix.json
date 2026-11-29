@@ -1,0 +1,22 @@
+{
+  "id": "qr-window-resize-fix",
+  "date": "2026-11-29",
+  "summary": "修复扫码独立窗口无法自由缩放、横向异常自动展宽与初始默认尺寸过大问题",
+  "reason": "扫码工具改为单栏后仍受限于独立窗口最小宽度 800px，且 setExpendHeight 使用 setContentSize 配合页面 resize 监听导致 Windows 无边框窗口在调节高度时触发横向展宽循环。",
+  "changes": [
+    "detachedWindowManager.ts 新增 resolveDetachedMinWidth，内置工具默认最小宽度收紧为 360px（呼叫AI 维持 520px，未声明紧凑宽度的第三方插件维持 800px），并在 DetachedWindowInfo 记录 minWidth 防止紧凑标题栏切换时重置。",
+    "detachedWindowManager.ts 的 setExpendHeight 改为基于 getBounds()/setBounds() 仅调整窗口高度并保留外框宽度，跳过已最大化或全屏窗口，消除 Windows 无边框窗口调用 setContentSize 触发的横向展宽。",
+    "plugin.json 与 pluginManager.ts 将扫码初始默认尺寸收紧为 420×270；QrScanner.vue 移除 window.resize 重复触发 syncHeight 的循环，改为 height: 100vh 与 .qr-content flex: 1 自适应窗口自由缩放。",
+    "tests/e2e/tools-expanded.spec.ts 增加扫码独立窗口初始紧凑尺寸（418×269）、解码后宽度不变及 setSize(380, 380) 自由缩窄拉高断言。"
+  ],
+  "checks": [
+    "corepack pnpm typecheck:node 与 corepack pnpm typecheck:web 通过。",
+    "node scripts/run-tests.cjs unit tests/main/detachedWindowUpgrade.test.ts tests/main/pluginWindowConfig.test.ts tests/main/windowSizeMemory.test.ts 3 个文件 17 项全部通过（归档 .artifacts/runs/2026-11-29T08-10-48-392Z-unit）。",
+    "corepack pnpm test:e2e tests/e2e/tools-expanded.spec.ts 通过（49.0 秒，归档 .artifacts/runs/2026-11-29T08-13-53-072Z-e2e）；已查看 tools-qr-empty.png 与 tools-qr.png，紧凑初始尺寸与 380×380 缩放后正文填充正常、无横向展宽或溢出。",
+    "corepack pnpm build:call-ai、corepack pnpm build:tools、electron-vite build 与 corepack pnpm preview:sync 通过；清理上轮回退 update-1795936690179/previous-resources 与本次已消费暂存后，corepack pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体依赖）。"
+  ],
+  "pending": [
+    "在正常交互式桌面会话通过 PreviewPortable.cmd 拖动扫码窗口边缘，实际核验自由缩窄/拉高与无横向自动展宽。"
+  ],
+  "preview": "已同步 .local/portable-preview，保留既有 257 个配置与插件文件，2146 个程序文件逐文件核验通过，版本 1.5.14"
+}

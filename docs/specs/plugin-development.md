@@ -1,6 +1,6 @@
 # TabDo 第三方插件开发规范
 
-本文按 TabDo 1.2.0 说明插件清单、会话、任务、临时常驻和持久化契约。市场仅收录声明并实现 `session-v1` 的插件，新代码使用 `window.tabdo`。历史 API 别名用于迁移兼容，不代表旧服务或后台启动机制仍然可用。宿主资源原则见 [工具开发规范](tools-development.md)。
+本文规定 TabDo 第三方插件的清单、会话生命周期、必要任务、临时常驻与持久化契约。插件市场仅收录声明并实现 `session-v1` 的插件，新代码统一使用 `window.tabdo`。历史 API 别名仅作迁移兼容保留，不代表旧市场或后台保活机制可用。宿主资源原则见 [工具开发规范](tools-development.md)。
 
 ## 清单与入口
 
@@ -82,7 +82,7 @@ async function save(value) {
 
 清理器默认五秒上限，单项失败不阻断其他释放。重型模型优先独立进程按次运行；关闭 IPC 并等待所属进程树实际退出。丢弃变量、删除 require 缓存不能代替模型释放或进程退出。不得按进程名称批量结束用户的浏览器、终端、Everything 等外部应用。
 
-TypeScript 作用域接口见 [plugin-lifecycle.d.ts](examples/plugin-lifecycle.d.ts)。可将 `PluginScope` 作为现有 API 类型中 `lifecycle` 的类型；该类型文件随协议维护，不依赖原 CLI 或新的 npm 发布。
+TypeScript 作用域接口见 [plugin-lifecycle.d.ts](../examples/plugin-lifecycle.d.ts)。可将 `PluginScope` 作为现有 API 类型中 `lifecycle` 的类型；该类型文件随协议维护，不依赖原 CLI 或新的 npm 发布。
 
 ## 必要任务与独立窗口
 

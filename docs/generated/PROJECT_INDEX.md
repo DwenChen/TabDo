@@ -1,22 +1,23 @@
 # 项目与测试索引
 
-> 由 `pnpm maintain` 自动生成；职责与规则见 [维护必读](../maintenance.md)。
+> 由 `pnpm maintain` 自动生成；维护规则见 [维护流程](../Maintenance.md)，项目总览见 [项目报告](../Project.md)。
 
 ## 稳定目录
 
 - `src/`：Electron 宿主、预加载和主渲染器。
 - `internal-plugins/`：随包设置与工具插件。
 - `resources/`：运行时脚本、原生二进制与许可。
-- `scripts/`：开发、维护、预览、验证及发布辅助入口。
+- `scripts/`：开发、备份、维护、预览及发布辅助入口。
 - `tests/`：单测、源码 Electron E2E、回归集。
-- `docs/`：架构、规范、变更与问题记录。
+- `docs/`：维护规范、项目报告、结构化台账与专题规范（specs/）。
 - `build/`：安装器与云端打包钩子。
+- `.backup/`：改动前单份最新本地备份，不提交。
 - `.local/`：本机活跃预览和数据，不提交。
 - `.artifacts/`：本机测试证据、历史材料和回退备份，不提交。
 
 ## 自动化测试文件
 
-共 208 个文件；文件数不等于用例数，通过状态以每轮变更记录为准。
+共 209 个文件；文件数不等于用例数，通过状态以每轮变更记录为准。
 
 ### tests/main（134）
 
@@ -163,8 +164,9 @@
 - [tests/renderer/settingsSubInputResources.test.ts](../../tests/renderer/settingsSubInputResources.test.ts)
 - [tests/renderer/toolFeatureGroups.test.ts](../../tests/renderer/toolFeatureGroups.test.ts)
 
-### tests/scripts（5）
+### tests/scripts（6）
 
+- [tests/scripts/backupProject.test.ts](../../tests/scripts/backupProject.test.ts)
 - [tests/scripts/documentation.test.ts](../../tests/scripts/documentation.test.ts)
 - [tests/scripts/mediaRuntimeDependencies.test.ts](../../tests/scripts/mediaRuntimeDependencies.test.ts)
 - [tests/scripts/portablePreviewResources.test.ts](../../tests/scripts/portablePreviewResources.test.ts)

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref, computed, nextTick, watch } from 'vue'
+import { onMounted, onUnmounted, ref, computed, nextTick } from 'vue'
 import { syncPluginHeightToContent } from '@/utils/pluginHeight'
 const props = defineProps({ action: { type: Object, required: true } })
 const result = ref(''),
@@ -9,7 +9,6 @@ let worker,
   loadingImage,
   timer,
   reader,
-  measuredWidth = 0,
   revision = 0,
   disposed = false
 const link = computed(() => {
@@ -21,23 +20,14 @@ const link = computed(() => {
   }
 })
 /**
- * 按单栏扫描结果正文调整窗口高度，避免无图预览后出现大片空白。
+ * 首次挂载时按单栏扫描结果正文贴合紧凑高度，不监听 resize 以免覆盖用户手动调节尺寸。
  * @returns {void} 无返回值。
  */
 function syncHeight() {
   if (disposed) return
   void nextTick(() => {
-    if (!disposed) syncPluginHeightToContent(null, { minHeight: 260, maxHeight: 460 })
+    if (!disposed) syncPluginHeightToContent(null, { minHeight: 220, maxHeight: 360 })
   })
-}
-/**
- * 仅在宽度变化后重新测量，防止高度调整触发 resize 后重复请求宿主。
- * @returns {void} 无返回值。
- */
-function resize() {
-  if (measuredWidth === window.innerWidth) return
-  measuredWidth = window.innerWidth
-  syncHeight()
 }
 /**
  * 停止旧识别和图像读取，任何迟到结果均作废。
@@ -203,17 +193,12 @@ function dispose() {
   disposed = true
   cancel()
   document.removeEventListener('paste', paste)
-  window.removeEventListener('resize', resize)
   result.value = ''
 }
 window.toolsLifecycle.addCleanup(dispose)
 onUnmounted(dispose)
-// 识别状态、结果和链接出现都会影响正文高度，统一在变化后重新贴合。
-watch([result, message, busy, link], syncHeight)
 onMounted(() => {
   document.addEventListener('paste', paste)
-  window.addEventListener('resize', resize)
-  measuredWidth = window.innerWidth
   void window.tabdo.removeSubInput()
   try {
     if (props.action.type === 'img') scan(props.action.payload)
@@ -265,10 +250,10 @@ onMounted(() => {
   </div>
 </template>
 <style scoped>
-/* 使用固定有界高度贴合单栏结果，不依赖 vh，避免宿主测量反馈。 */
+/* 随窗口自由缩放填充高度；syncPluginHeightToContent 测量时会临时切换为 auto。 */
 .qr-page {
-  height: auto;
-  overflow: visible;
+  height: 100vh;
+  overflow: hidden;
   padding: 12px 14px 14px;
   display: flex;
   flex-direction: column;
@@ -325,8 +310,9 @@ onMounted(() => {
 .qr-content {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
-  height: 248px;
+  min-height: 160px;
 }
 .qr-pane {
   flex: 1;
