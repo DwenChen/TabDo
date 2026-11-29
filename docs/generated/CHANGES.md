@@ -19,6 +19,9 @@
 - 验证：pnpm test:e2e tests/e2e/local-tutorial.spec.ts --workers=1 通过（1 项 52.2 秒，归档 .artifacts/runs/2026-11-29T14-09-10-957Z-e2e）；已查看 tutorial-presentation.png 与 tutorial-dark.png，第 9 章分段排版与明暗主题正常。
 - 验证：pnpm build、pnpm preview:sync 与 pnpm test:preview:resources 通过（保留 258 个既有配置与插件文件，核验 2145 个程序文件、367 个内置插件文件、11842 个媒体依赖，版本 1.5.15）；已清理本次消费暂存与上轮 update-1795940195875/previous-resources。
 - 验证：pnpm docs:check（47 个文档、312 条本地链接、43 个功能码、16 章/78 步教程，0 错误）与 pnpm maintain / pnpm maintain:check 通过。
+- 验证：通过提交及推送 hooks 提交 c4ff7cf4ab5c8afaa746c5027cab89c6906707ed，并推送 main 与标签 v1.5.15（远端 main 与标签指向同一提交）。
+- 验证：云端工作流 https://github.com/DwenChen/TabDo/actions/runs/46272908743 的 build（14:27:19Z–14:35:20Z）与 publish（14:35:23Z–14:36:34Z）均成功。https://github.com/DwenChen/TabDo/releases/tag/v1.5.15（id 462415260，published_at 2026-11-29T14:36:22Z）非草稿、非预发布，目标提交为 c4ff7cf4ab5c8afaa746c5027cab89c6906707ed，已成为最新正式版。
+- 验证：Release 已上传 latest.yml（30682 B）、TabDo-1.5.15-win-x64-setup.exe（301994654 B）、TabDo-1.5.15-win-x64-setup.exe.blockmap（313715 B）与 TabDo-1.5.15-win-x64.zip（388897553 B），状态均为 uploaded。
 
 ## 2026-11-29 · 修复扫码独立窗口无法自由缩放、横向异常自动展宽与初始默认尺寸过大问题
 
