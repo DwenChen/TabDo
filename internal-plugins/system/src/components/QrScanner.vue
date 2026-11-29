@@ -2,8 +2,7 @@
 import { onMounted, onUnmounted, ref, computed, nextTick, watch } from 'vue'
 import { syncPluginHeightToContent } from '@/utils/pluginHeight'
 const props = defineProps({ action: { type: Object, required: true } })
-const image = ref(''),
-  result = ref(''),
+const result = ref(''),
   message = ref(''),
   busy = ref(false)
 let worker,
@@ -22,13 +21,13 @@ const link = computed(() => {
   }
 })
 /**
- * 按基于窗口宽度的双栏正文调整高度，保持窗口方正且避免视口高度反馈。
+ * 按单栏扫描结果正文调整窗口高度，避免无图预览后出现大片空白。
  * @returns {void} 无返回值。
  */
 function syncHeight() {
   if (disposed) return
   void nextTick(() => {
-    if (!disposed) syncPluginHeightToContent(null, { minHeight: 320, maxHeight: 620 })
+    if (!disposed) syncPluginHeightToContent(null, { minHeight: 260, maxHeight: 460 })
   })
 }
 /**
@@ -42,7 +41,7 @@ function resize() {
 }
 /**
  * 停止旧识别和图像读取，任何迟到结果均作废。
- * @returns 无返回值。
+ * @returns {void} 无返回值。
  */
 function cancel() {
   revision++
@@ -59,13 +58,12 @@ function cancel() {
   busy.value = false
 }
 /**
- * 在短生命周期 Worker 中识别二维码，避免大图计算阻塞界面。
- * @param source 图片 data URI。
- * @returns 无返回值。
+ * 在短生命周期 Worker 中识别二维码，完成后直接显示扫描结果。
+ * @param {string} source 图片 data URI。
+ * @returns {void} 无返回值。
  */
 function scan(source) {
   cancel()
-  image.value = source || ''
   result.value = ''
   message.value = ''
   if (!source || disposed) return
@@ -117,15 +115,14 @@ function scan(source) {
   img.src = source
 }
 /**
- * 读取用户选中或粘贴的新图，完成后自动扫描。
- * @param file 图片文件。
- * @returns 无返回值。
+ * 读取用户选中或拖入的新图，完成后自动扫描。
+ * @param {File|undefined} file 图片文件。
+ * @returns {void} 无返回值。
  */
 function read(file) {
   if (!file) return
   cancel()
   result.value = ''
-  image.value = ''
   if (!file.type.startsWith('image/') || file.size > 50 * 1024 * 1024) {
     message.value = '请选择小于 50MB 的图片'
     return
@@ -142,8 +139,8 @@ function read(file) {
 }
 /**
  * 处理文件选择并复位输入，允许重复选取同一图片。
- * @param event 文件选择事件。
- * @returns 无返回值。
+ * @param {Event} event 文件选择事件。
+ * @returns {void} 无返回值。
  */
 function choose(event) {
   read(event.target.files[0])
@@ -151,8 +148,8 @@ function choose(event) {
 }
 /**
  * 接收图片粘贴，保留普通文本粘贴。
- * @param event 粘贴事件。
- * @returns 无返回值。
+ * @param {ClipboardEvent} event 粘贴事件。
+ * @returns {void} 无返回值。
  */
 function paste(event) {
   const file = [...event.clipboardData.items]
@@ -165,7 +162,7 @@ function paste(event) {
 }
 /**
  * 从宿主剪贴板读取像素图或图片文件。
- * @returns 无返回值。
+ * @returns {void} 无返回值。
  */
 function readClipboard() {
   try {
@@ -178,37 +175,43 @@ function readClipboard() {
 }
 /**
  * 用户点击后通过系统默认浏览器打开有效 HTTP(S) 地址。
- * @returns 无返回值。
+ * @returns {void} 无返回值。
  */
 function openLink() {
   if (link.value) window.tabdo.shellOpenExternal(link.value)
 }
 /**
- * 将扫码原文作为完整任务写入剪贴板。
- * @returns 复制完成后的 Promise。
+ * 将扫码原文写入剪贴板并自动关闭当前工具会话。
+ * @returns {Promise<void>} 复制与关闭请求完成后的 Promise。
  */
 async function copy() {
-  await window.toolsLifecycle.runTask(() => window.tabdo.copyText(result.value))
+  if (!result.value) return
+  await window.toolsLifecycle.runTask(async () => {
+    const copied = window.tabdo.copyText(result.value)
+    if (!copied) {
+      message.value = '复制失败，请重试'
+      return
+    }
+    await window.tabdo.internal.tools.closeSession()
+  })
 }
 /**
  * 退出时释放监听、Worker 和图像引用。
- * @returns 无返回值。
+ * @returns {void} 无返回值。
  */
 function dispose() {
   disposed = true
   cancel()
   document.removeEventListener('paste', paste)
   window.removeEventListener('resize', resize)
-  image.value = ''
   result.value = ''
 }
 window.toolsLifecycle.addCleanup(dispose)
 onUnmounted(dispose)
-// 识别状态、结果和预览变化都会改变正文高度，统一在变化后重新贴合。
-watch([image, result, message, busy], syncHeight)
+// 识别状态、结果和链接出现都会影响正文高度，统一在变化后重新贴合。
+watch([result, message, busy, link], syncHeight)
 onMounted(() => {
   document.addEventListener('paste', paste)
-  // 宽度决定双栏高度，退出时同步释放监听；不把高度变化作为重算输入。
   window.addEventListener('resize', resize)
   measuredWidth = window.innerWidth
   void window.tabdo.removeSubInput()
@@ -241,31 +244,6 @@ onMounted(() => {
       </span>
     </div>
     <div class="qr-content">
-      <section class="qr-pane qr-source" aria-label="二维码图片">
-        <div class="qr-pane-heading">
-          <h3>图片预览</h3>
-          <small>拖入或粘贴图片</small>
-        </div>
-        <div v-if="image" class="qr-preview">
-          <img :src="image" alt="待扫描图片" class="qr-image" />
-        </div>
-        <div v-else class="qr-empty">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
-          >
-            <path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" />
-            <rect x="7" y="7" width="3" height="3" />
-            <rect x="14" y="7" width="3" height="3" />
-            <path d="M7 14h3v3H7ZM14 14h3v3h-3" />
-          </svg>
-          <span>把二维码图片拖到这里</span>
-          <small>也可直接粘贴图片 · Ctrl+V</small>
-        </div>
-      </section>
       <section class="qr-pane qr-result" :aria-busy="busy">
         <div class="qr-pane-heading qr-result-head">
           <h3>扫描结果</h3>
@@ -274,7 +252,9 @@ onMounted(() => {
         <textarea
           :value="result"
           aria-label="二维码内容"
-          :placeholder="busy ? '正在识别二维码…' : '识别结果会显示在这里'"
+          :placeholder="
+            busy ? '正在识别二维码…' : '拖入、粘贴（Ctrl+V）或选择二维码图片，识别结果会显示在这里'
+          "
           readonly
         ></textarea>
         <a v-if="link" :href="link" class="qr-link" @click.prevent="openLink">
@@ -285,7 +265,7 @@ onMounted(() => {
   </div>
 </template>
 <style scoped>
-/* 使用宽度与有界高度决定窗口比例，不依赖 vh，避免宿主测量反馈。 */
+/* 使用固定有界高度贴合单栏结果，不依赖 vh，避免宿主测量反馈。 */
 .qr-page {
   height: auto;
   overflow: visible;
@@ -304,6 +284,8 @@ onMounted(() => {
   position: relative;
   overflow: hidden;
   display: inline-flex;
+  border-color: var(--primary-color);
+  color: var(--primary-color);
 }
 .qr-pick input {
   position: absolute;
@@ -323,6 +305,10 @@ onMounted(() => {
   background: var(--bg-surface);
   color: var(--text-primary);
 }
+.qr-pick {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
 .qr-status {
   min-width: 0;
   flex: 1;
@@ -336,7 +322,14 @@ onMounted(() => {
 .qr-status.busy {
   color: var(--primary-color);
 }
+.qr-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 248px;
+}
 .qr-pane {
+  flex: 1;
   min-width: 0;
   min-height: 0;
   border: 1px solid var(--border-color);
@@ -345,13 +338,6 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-.qr-content {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  height: clamp(300px, calc(100vw - 180px), 550px);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 .qr-pane-heading {
   min-height: 44px;
@@ -366,50 +352,6 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   font-weight: 500;
-}
-.qr-pane-heading small {
-  color: var(--text-secondary);
-  font-size: 11px;
-}
-.qr-preview {
-  flex: 1;
-  min-height: 0;
-  padding: 8px;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-}
-.qr-pick {
-  border-color: var(--primary-color);
-  color: var(--primary-color);
-}
-.qr-empty svg {
-  width: 42px;
-  height: 42px;
-  color: var(--primary-color);
-}
-.qr-empty small {
-  font-size: 11px;
-}
-.qr-image {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  min-width: 0;
-  object-fit: contain;
-  border-radius: 4px;
-}
-.qr-empty {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  gap: 8px;
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 .qr-result-head {
   padding-top: 5px;
@@ -454,19 +396,5 @@ onMounted(() => {
   border-top: 1px solid var(--border-color);
   overflow-wrap: anywhere;
   font-size: 12px;
-}
-@media (max-width: 560px) {
-  .qr-pane-heading small {
-    display: none;
-  }
-}
-@media (max-width: 420px) {
-  .qr-content {
-    height: auto;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .qr-pane {
-    height: 230px;
-  }
 }
 </style>

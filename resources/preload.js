@@ -621,6 +621,8 @@ window.tabdo = {
       await electron.ipcRenderer.invoke('clipboard:get-history', page, pageSize, filter, category),
     search: async (keyword) => await electron.ipcRenderer.invoke('clipboard:search', keyword),
     delete: async (id) => await electron.ipcRenderer.invoke('clipboard:delete', id),
+    updateText: async (id, content) =>
+      await electron.ipcRenderer.invoke('clipboard:update-text', id, content),
     clear: async (type) => await electron.ipcRenderer.invoke('clipboard:clear', type),
     getStatus: async () => await electron.ipcRenderer.invoke('clipboard:get-status'),
     write: async (id, shouldPaste = true) =>
@@ -1512,7 +1514,12 @@ window.tabdo = {
       openWordPicker: async (request) =>
         await electron.ipcRenderer.invoke('internal:tools-word-picker', {
           text: request && typeof request.text === 'string' ? request.text : ''
-        })
+        }),
+      /**
+       * 复制等动作完成后关闭当前工具独立窗口，或隐藏嵌入主窗口并恢复原焦点。
+       * @returns {Promise<boolean>} 关闭请求完成后的 Promise。
+       */
+      closeSession: async () => await electron.ipcRenderer.invoke('internal:tools-close-session')
     },
     providers: {
       getBuiltinState: async () =>

@@ -7,9 +7,11 @@ let anchor = null
 let pinnedTop = true
 let reordering = null
 let previewId = null
+let editingId = null
 let changing = false
 let hasManualOrder = false
 let statusTimer = null
+let collapseFrame = null
 const reorderType = 'application/x-tabdo-relay-order'
 
 /**
@@ -200,6 +202,8 @@ async function discard(id = null) {
   changing = true
   if (!id || (Array.isArray(id) ? id.includes(previewId) : previewId === id))
     document.getElementById('preview').close()
+  if (!id || (Array.isArray(id) ? id.includes(editingId) : editingId === id))
+    document.getElementById('edit-dialog').close()
   updateState()
   const result = await invoke(id ? 'remove' : 'clear', id)
   if (Array.isArray(result)) {
@@ -221,6 +225,83 @@ function beginReorder(id, event) {
   event.dataTransfer.effectAllowed = 'move'
   event.dataTransfer.setData(reorderType, JSON.stringify(reordering))
   event.dataTransfer.setDragImage(rows.find((row) => row.id === id).element, 20, 20)
+}
+/**
+ * 按当前可见宽度重新测量文本条目是否超过折叠阈值，并同步展开按钮状态。
+ * @param {object} row 中转条目记录。
+ * @returns {void} 无返回值。
+ */
+function syncEntryCollapse(row) {
+  if (!row || row.type !== 'text' || !row.pre || !row.toggle) return
+  row.pre.classList.add('is-collapsed')
+  const overflows = row.pre.scrollHeight > row.pre.clientHeight + 2
+  row.needsCollapse = overflows
+  if (!overflows) row.expanded = false
+  row.pre.classList.toggle('is-collapsed', overflows && !row.expanded)
+  row.toggle.hidden = !overflows
+  row.toggle.textContent = row.expanded ? '▲ 收起' : '▼ 展开'
+  row.toggle.setAttribute('aria-expanded', String(row.expanded))
+}
+/**
+ * 合并同一帧内多次条目追加或窗口尺寸变化导致的折叠测量。
+ * @returns {void} 无返回值。
+ */
+function scheduleCollapseSync() {
+  if (collapseFrame !== null) return
+  collapseFrame = requestAnimationFrame(() => {
+    collapseFrame = null
+    for (const row of rows) syncEntryCollapse(row)
+  })
+}
+/**
+ * 打开指定文本条目的编辑对话框。
+ * @param {string} id 目标条目标识。
+ * @returns {void} 无返回值。
+ */
+function openEdit(id) {
+  const row = rows.find((item) => item.id === id)
+  if (!row || row.type !== 'text') return
+  editingId = id
+  const textarea = document.getElementById('edit-textarea')
+  textarea.value = row.text
+  document.getElementById('edit-count').textContent = `${row.text.length} 字符`
+  document.getElementById('edit-save').disabled = !row.text.length
+  document.getElementById('edit-dialog').showModal()
+  textarea.focus()
+  textarea.setSelectionRange(row.text.length, row.text.length)
+}
+/**
+ * 提交编辑后的文本给宿主校验并同步界面内容与折叠状态。
+ * @returns {Promise<void>} 保存完成后的 Promise。
+ */
+async function saveEdit() {
+  if (changing || !editingId) return
+  const row = rows.find((item) => item.id === editingId)
+  if (!row) {
+    document.getElementById('edit-dialog').close()
+    return
+  }
+  const nextText = document.getElementById('edit-textarea').value
+  if (!nextText.length) {
+    status('文本内容不能为空', true)
+    return
+  }
+  if (nextText === row.text) {
+    document.getElementById('edit-dialog').close()
+    return
+  }
+  changing = true
+  updateState()
+  const result = await invoke('edit', { id: row.id, text: nextText })
+  changing = false
+  updateState()
+  if (result && typeof result.text === 'string') {
+    row.text = result.text
+    if (row.pre) row.pre.textContent = result.text
+    syncEntryCollapse(row)
+    document.getElementById('edit-dialog').close()
+    status('已更新文本')
+  }
 }
 /**
  * 追加带整列勾选区域的条目，正文拖出、右侧手柄排序。
@@ -271,8 +352,10 @@ function append(entries) {
       }
       body.appendChild(button)
     }
+    let pre = null
+    let toggle = null
     if (entry.type !== 'image') {
-      const pre = document.createElement('pre')
+      pre = document.createElement('pre')
       pre.draggable = true
       pre.textContent =
         entry.type === 'text'
@@ -280,7 +363,27 @@ function append(entries) {
           : entry.files.map((file) => file.split(/[\\/]/).pop()).join('\n')
       if (entry.type === 'file') pre.title = entry.files.join('\n')
       body.appendChild(pre)
+      if (entry.type === 'text') {
+        toggle = document.createElement('button')
+        toggle.type = 'button'
+        toggle.className = 'toggle-expand'
+        toggle.draggable = false
+        toggle.hidden = true
+        toggle.textContent = '▼ 展开'
+        toggle.setAttribute('aria-expanded', 'false')
+        toggle.ondragstart = (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+        }
+        toggle.onclick = (event) => {
+          event.stopPropagation()
+          rowRecord.expanded = !rowRecord.expanded
+          syncEntryCollapse(rowRecord)
+        }
+        body.appendChild(toggle)
+      }
     }
+    const rowRecord = { ...entry, element, pre, toggle, expanded: false, needsCollapse: false }
     const reorder = document.createElement('button')
     reorder.className = 'reorder-handle'
     reorder.textContent = '⠿'
@@ -292,8 +395,18 @@ function append(entries) {
       event.stopPropagation()
       beginReorder(entry.id, event)
     }
-    // 文本条目提供拆分选词；图片和文件没有可拆分的词语。
+    // 文本条目提供编辑与拆分选词；图片和文件保持中性操作。
     if (entry.type === 'text') {
+      const edit = document.createElement('button')
+      edit.type = 'button'
+      edit.className = 'edit-entry'
+      edit.textContent = '✎'
+      edit.title = '编辑文本'
+      edit.setAttribute('aria-label', '编辑文本')
+      edit.onclick = (event) => {
+        event.stopPropagation()
+        openEdit(entry.id)
+      }
       const split = document.createElement('button')
       split.className = 'split-entry'
       split.textContent = '✂'
@@ -303,7 +416,7 @@ function append(entries) {
         event.stopPropagation()
         void invoke('split', entry.id)
       }
-      element.append(split)
+      element.append(edit, split)
     }
     const remove = document.createElement('button')
     remove.className = 'delete-entry'
@@ -386,12 +499,13 @@ function append(entries) {
         .querySelectorAll('.drop-before,.drop-after')
         .forEach((row) => row.classList.remove('drop-before', 'drop-after'))
     }
-    rows.push({ ...entry, element })
+    rows.push(rowRecord)
     manualOrder.push(entry.id)
     if (sort.value === 'newest') list.prepend(element)
     else list.appendChild(element)
   }
   updateState()
+  scheduleCollapseSync()
 }
 document.getElementById('copy').onclick = () => {
   if (selected.size)
@@ -435,8 +549,26 @@ document.getElementById('preview').addEventListener('close', () => {
   document.getElementById('preview-image').removeAttribute('src')
   previewId = null
 })
+document.getElementById('edit-close').onclick = () => document.getElementById('edit-dialog').close()
+document.getElementById('edit-cancel').onclick = () =>
+  document.getElementById('edit-dialog').close()
+document.getElementById('edit-save').onclick = () => void saveEdit()
+document.getElementById('edit-textarea').addEventListener('input', (event) => {
+  const length = event.target.value.length
+  document.getElementById('edit-count').textContent = `${length} 字符`
+  document.getElementById('edit-save').disabled = !length
+})
+document.getElementById('edit-textarea').addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    event.preventDefault()
+    void saveEdit()
+  }
+})
+document.getElementById('edit-dialog').addEventListener('close', () => {
+  editingId = null
+})
 document.onkeydown = (event) => {
-  if (document.getElementById('preview').open) return
+  if (document.getElementById('preview').open || document.getElementById('edit-dialog').open) return
   if (event.key === 'Escape') void invoke('close')
   if (event.key === 'Delete' && selected.size) {
     event.preventDefault()
@@ -466,12 +598,19 @@ const unsubscribe = window.textFloat.onAppend((entries) => {
   else pending.push(...entries)
 })
 const removeError = window.textFloat.onError((message) => status(message, true))
+const resizeObserver = new ResizeObserver(() => scheduleCollapseSync())
+resizeObserver.observe(list)
 window.addEventListener(
   'beforeunload',
   () => {
-    // 关闭窗口时释放属于当前会话的反馈计时器。
+    // 关闭窗口时释放属于当前会话的反馈计时器与布局观察器。
     clearTimeout(statusTimer)
     statusTimer = null
+    if (collapseFrame !== null) {
+      cancelAnimationFrame(collapseFrame)
+      collapseFrame = null
+    }
+    resizeObserver.disconnect()
     unsubscribe()
     removeError()
     rows.length = 0

@@ -1,0 +1,22 @@
+{
+  "id": "release-1.5.14",
+  "date": "2026-11-29",
+  "version": "1.5.14",
+  "summary": "发布 TabDo 1.5.14，优化剪贴板与悬浮中转文本编辑、剪贴板快捷收藏、中转长文本折叠、扫码无图直出及复制后关闭，并调整文字识别结果操作与右键复制",
+  "changes": [
+    "更新 package.json 与 README.md 基准版本至 1.5.14，补充剪贴板编辑/快捷收藏及悬浮中转编辑/长文本折叠说明，changelog.md 新增 1.5.14 更新说明。",
+    "推送前复核 README.md、docs/floating-content.md、docs/tools-development.md、docs/usage-guide.md 与应用内教程 tutorialChapters.ts。",
+    "同步更新版本后的本地免安装预览（保留既有配置与插件），执行类型检查、维护校验与文档校验后准备提交并推送 main 与 v1.5.14。"
+  ],
+  "checks": [
+    "corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过。",
+    "按用户指示本轮无需进行全量回归；corepack pnpm test 完整单测共 144 个文件（976 项），143 个文件（975 项）通过（归档 .artifacts/runs/2026-11-29T07-15-19-871Z-unit），仅 tests/main/presentationBehavior.test.ts:297 原生窗口列表检查因当前无交互桌面窗口返回 0 而失败。",
+    "corepack pnpm build:call-ai、设置插件构建、corepack pnpm build:tools 与 electron-vite build 均通过。",
+    "corepack pnpm preview:sync 同步至 .local/portable-preview，保留 257 个既有配置与插件文件，核验 2146 个程序文件（版本 1.5.14）；清理上轮回退 update-1795931476571/previous-resources 与本次已消费暂存后，corepack pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体依赖）。",
+    "corepack pnpm docs:check（38 个文档、262 条本地链接，0 错误）与 corepack pnpm maintain / maintain:check 通过。"
+  ],
+  "pending": [
+    "提交并推送 main 与 v1.5.14 标签，跟踪云端 Release TabDo 工作流至构建与发布完成（按用户指示 release 后不下载校验产物）。"
+  ],
+  "preview": "已同步 .local/portable-preview，保留既有 257 个配置与插件文件，2146 个程序文件逐文件核验通过，版本 1.5.14"
+}

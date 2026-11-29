@@ -794,6 +794,42 @@ class ClipboardManager {
     }
   }
 
+  /**
+   * 更新已存在的文本历史记录正文并重新计算摘要与分类缓存。
+   * @param id 目标历史记录标识。
+   * @param content 编辑后的完整非空文本。
+   * @returns 更新结果；仅文本条目允许修改，成功时附带最新分类。
+   */
+  public async updateTextItem(
+    id: string,
+    content: string
+  ): Promise<{ success: boolean; category?: ClipboardCategory }> {
+    try {
+      if (typeof id !== 'string' || !id || typeof content !== 'string' || content.length === 0) {
+        return { success: false }
+      }
+      const docId = `${this.DB_BUCKET}/${id}`
+      const doc = await lmdbInstance.promises.get(docId)
+      if (!doc || doc.type !== 'text') {
+        return { success: false }
+      }
+      // 清除旧分类缓存，使编辑后的链接或代码文本能在刷新时即时重新归类。
+      this.categoryCache.delete(id)
+      const hash = createHash('md5').update(content).digest('hex')
+      const preview = content.length > 100 ? content.slice(0, 100) + '...' : content
+      await lmdbInstance.promises.put({
+        ...doc,
+        content,
+        preview,
+        hash
+      })
+      return { success: true, category: classifyClipboardText(content) }
+    } catch (error) {
+      console.error('[Clipboard] 更新文本记录失败:', error)
+      return { success: false }
+    }
+  }
+
   // 清空历史
   public async clear(type?: ClipboardType): Promise<number> {
     try {

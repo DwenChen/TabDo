@@ -2,6 +2,7 @@
 /* eslint vue/no-v-html: "off" -- highlight.js escapes clipboard text before adding syntax spans. */
 import { computed } from 'vue'
 import highlighter from '../../vendor/highlight.min'
+import FavoriteQuickButton from './FavoriteQuickButton.vue'
 const props = defineProps({
   item: { type: Object, required: true },
   isExpanded: { type: Boolean, default: false },
@@ -36,7 +37,14 @@ function openLink() {
   if (/^https?:\/\//i.test(url)) window.tabdo.shellOpenExternal(url)
 }
 
-const emit = defineEmits(['toggle-expand', 'delete-favorite', 'float-text', 'split-words'])
+const emit = defineEmits([
+  'toggle-expand',
+  'delete-favorite',
+  'float-text',
+  'split-words',
+  'edit',
+  'favorite'
+])
 </script>
 
 <template>
@@ -85,6 +93,15 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'float-text', 'spl
       <span class="meta-count">{{ item.charCount }} 字符</span>
       <button
         class="float-btn"
+        title="编辑文本"
+        aria-label="编辑"
+        @click.stop="emit('edit')"
+        @dblclick.stop
+      >
+        编辑
+      </button>
+      <button
+        class="float-btn"
         title="拆分选词"
         aria-label="拆分选词"
         @click.stop="emit('split-words')"
@@ -101,6 +118,7 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'float-text', 'spl
       >
         悬浮中转
       </button>
+      <FavoriteQuickButton v-if="!isFavoriteTab" @favorite="emit('favorite')" />
     </div>
   </div>
 </template>
@@ -182,7 +200,8 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'float-text', 'spl
 .item-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   color: var(--text-tertiary);
   font-size: 12px;
   position: relative;
@@ -231,9 +250,7 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'float-text', 'spl
   padding: 4px 8px;
   border-radius: 4px;
   transition: background 0.2s;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  flex-shrink: 0;
 }
 
 .expand-btn:hover {

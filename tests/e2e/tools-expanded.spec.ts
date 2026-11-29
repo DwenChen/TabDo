@@ -146,11 +146,12 @@ test('expanded tools classify image files, rename safely, scan QR and own floati
     // Real QR pixels are generated from a fixed matrix, then decoded by the actual Worker.
     await app.evaluate(({ clipboard }) => clipboard.writeText('二维码空状态验证'))
     let tools = await launch('qrcode-scan')
-    // 子组件不再自带标题与说明，入口控件即正文内容。
+    // 取消图片预览后直接展示结果栏，不再渲染 .qr-source / .qr-image。
     await expect(tools.getByText('选择图片', { exact: true })).toBeVisible({ timeout: 15000 })
-    await expect(tools.locator('.qr-empty')).toBeVisible()
+    await expect(tools.locator('.qr-result')).toBeVisible()
+    await expect(tools.locator('.qr-source')).toHaveCount(0)
+    await expect(tools.locator('.qr-image')).toHaveCount(0)
     await expect(tools.getByRole('button', { name: '复制内容', exact: true })).toBeDisabled()
-    // 空态就保留左右两栏，扫描结束后不再改变布局方向或窗口比例。
     await expect
       .poll(() =>
         tools.evaluate(() => document.querySelector('.qr-page')!.clientHeight <= innerHeight)
@@ -176,32 +177,16 @@ test('expanded tools classify image files, rename safely, scan QR and own floati
     await fs.writeFile(imageFile, Buffer.from(image.split(',')[1], 'base64'))
     await tools.locator('input[type=file]').setInputFiles(imageFile)
     await expect(tools.getByLabel('二维码内容')).toHaveValue(qrFixture.text)
-    const qrGeometry = await tools.evaluate(() => {
-      const left = document.querySelector('.qr-source')!.getBoundingClientRect()
-      const right = document.querySelector('.qr-result')!.getBoundingClientRect()
-      const image = document.querySelector('.qr-image') as HTMLImageElement
-      const box = image.getBoundingClientRect()
-      const renderedWidth = Math.min(
-        box.width,
-        (box.height * image.naturalWidth) / image.naturalHeight
-      )
-      return {
-        separated: left.right < right.left,
-        aligned: Math.abs(left.top - right.top) <= 1,
-        imageFill: renderedWidth / left.width,
-        overflow: document.documentElement.scrollWidth > innerWidth
-      }
-    })
+    await expect(tools.locator('.qr-source')).toHaveCount(0)
+    await expect(tools.locator('.qr-image')).toHaveCount(0)
+    const qrGeometry = await tools.evaluate(() => ({
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      fitsHeight: document.querySelector('.qr-page')!.clientHeight <= innerHeight
+    }))
     expect(qrGeometry).toEqual({
-      separated: true,
-      aligned: true,
-      imageFill: expect.any(Number),
-      overflow: false
+      overflow: false,
+      fitsHeight: true
     })
-    expect(qrGeometry.imageFill).toBeGreaterThan(0.85)
-    await expect.poll(() => main.evaluate(() => innerWidth / innerHeight)).toBeLessThan(1.35)
-    await tools.getByRole('button', { name: '复制内容', exact: true }).click()
-    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(qrFixture.text)
     await app.evaluate(({ shell }) => {
       ;(globalThis as any).__toolLinks = []
       shell.openExternal = async (url) => {
@@ -215,6 +200,12 @@ test('expanded tools classify image files, rename safely, scan QR and own floati
     await expect(tools.locator('.qr-page')).toHaveCSS('color', 'rgb(224, 224, 224)')
     await capture(tools, 'tools-qr-dark.png')
     await tools.emulateMedia({ colorScheme: 'light' })
+    // 点击复制内容后写入剪贴板并自动关闭扫码窗口。
+    await tools.getByRole('button', { name: '复制内容', exact: true }).click()
+    await expect
+      .poll(() => app.evaluate(({ clipboard }) => clipboard.readText()))
+      .toBe(qrFixture.text)
+    await expect.poll(() => tools.isClosed()).toBe(true)
 
     // Existing file history is reclassified without changing its file-paste semantics.
     await app.evaluate(async ({ app }, file) => {

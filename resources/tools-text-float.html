@@ -37,6 +37,21 @@
       <button id="preview-close" aria-label="关闭图片预览">×</button
       ><img id="preview-image" alt="图片放大预览" />
     </dialog>
+    <dialog id="edit-dialog" aria-label="编辑文本">
+      <div class="edit-header">
+        <span>编辑文本</span><button type="button" id="edit-close" aria-label="关闭编辑">×</button>
+      </div>
+      <textarea
+        id="edit-textarea"
+        aria-label="文本内容"
+        placeholder="请输入文本内容"
+        spellcheck="false"
+      ></textarea>
+      <div class="edit-footer">
+        <span id="edit-count"></span><button type="button" id="edit-cancel">取消</button
+        ><button type="button" id="edit-save">保存</button>
+      </div>
+    </dialog>
     <script src="tools-text-float.js"></script>
   </body>
 </html>

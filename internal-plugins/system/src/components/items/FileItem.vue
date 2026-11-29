@@ -1,5 +1,6 @@
 <script setup>
 import { getFileIconType } from '@/utils/fileIcon'
+import FavoriteQuickButton from './FavoriteQuickButton.vue'
 
 defineProps({
   item: { type: Object, required: true },
@@ -7,7 +8,7 @@ defineProps({
   isFavoriteTab: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay'])
+const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay', 'favorite'])
 </script>
 
 <template>
@@ -236,6 +237,7 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay'])
         ✕
       </button>
       <span class="meta-count">{{ item.preview || `${item.fileCount} 个项目` }}</span>
+      <FavoriteQuickButton v-if="!isFavoriteTab" @favorite="emit('favorite')" />
     </div>
   </div>
 </template>
@@ -336,7 +338,8 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay'])
 .item-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   color: var(--text-tertiary);
   font-size: 12px;
   position: relative;
@@ -369,9 +372,7 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay'])
   padding: 4px 8px;
   border-radius: 4px;
   transition: background 0.2s;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  flex-shrink: 0;
 }
 
 .expand-btn:hover {

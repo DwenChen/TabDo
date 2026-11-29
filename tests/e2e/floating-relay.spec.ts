@@ -96,6 +96,7 @@ test('悬浮中转混合内容、排序追加、关闭销毁与宿主临时常�
       return current!
     }
     const tools = await launch('clipboard')
+    await expect(tools.locator('.clipboard-app .clear-btn')).toBeVisible({ timeout: 15_000 })
     await expect(main.getByRole('button', { name: '临时常驻', exact: true })).toHaveAttribute(
       'aria-pressed',
       'false'
@@ -171,6 +172,47 @@ test('悬浮中转混合内容、排序追加、关闭销毁与宿主临时常�
     await expect(relay.locator('.reorder-handle + .delete-entry')).toHaveCount(2)
     await expect(relay.locator('.drag-handle')).toHaveCount(0)
     await expect(relay.locator('.entry input[type="checkbox"]')).toHaveCount(2)
+    // 文本条目支持编辑功能，保存后立即更新展示与后续复制结果。
+    await relay
+      .locator('.entry')
+      .filter({ hasText: '中转第二条' })
+      .getByRole('button', { name: '编辑文本', exact: true })
+      .click()
+    await expect(relay.locator('#edit-dialog')).toBeVisible()
+    await relay.locator('#edit-textarea').fill('中转第二条-已编辑')
+    await relay.locator('#edit-save').click()
+    await expect(relay.locator('#edit-dialog')).toBeHidden()
+    await expect(relay.locator('.entry pre')).toHaveText(['中转第一条', '中转第二条-已编辑'])
+    // 还原名称以便后续既有排序与拖放断言继续使用原文本，同时验证大段文本默认折叠与展开。
+    await relay
+      .locator('.entry')
+      .filter({ hasText: '中转第二条-已编辑' })
+      .getByRole('button', { name: '编辑文本', exact: true })
+      .click()
+    await relay.locator('#edit-textarea').fill('中转第二条')
+    await relay.locator('#edit-save').click()
+    await expect(relay.locator('.entry pre')).toHaveText(['中转第一条', '中转第二条'])
+    const longRelayText = Array.from(
+      { length: 12 },
+      (_, idx) => `大段折叠文本第 ${idx + 1} 行`
+    ).join('\n')
+    await app.evaluate(({ clipboard }, text) => clipboard.writeText(text), longRelayText)
+    const longEntry = relay.locator('.entry').filter({ hasText: '大段折叠文本第 1 行' })
+    await expect(longEntry).toBeVisible()
+    const expandBtn = longEntry.locator('.toggle-expand')
+    await expect(expandBtn).toBeVisible()
+    await expect(expandBtn).toContainText('展开')
+    const collapsedBox = (await longEntry.boundingBox())!
+    expect(collapsedBox.height).toBeLessThan(150)
+    await relay.screenshot({ path: info.outputPath('relay-collapsed.png') })
+    await expandBtn.click()
+    await expect(expandBtn).toContainText('收起')
+    const expandedBox = (await longEntry.boundingBox())!
+    expect(expandedBox.height).toBeGreaterThan(collapsedBox.height + 80)
+    await expandBtn.click()
+    await expect(expandBtn).toContainText('展开')
+    await longEntry.getByRole('button', { name: '删除条目' }).click()
+    await expect(relay.locator('.entry')).toHaveCount(2)
     // 点击勾选列的边缘也只切换选择，不要求精确命中原生小方框。
     await relay
       .locator('.entry .selection-area')

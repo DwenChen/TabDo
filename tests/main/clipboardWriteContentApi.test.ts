@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   writeContent: vi.fn(),
+  updateTextItem: vi.fn(),
   hideWindow: vi.fn(),
   getPreviousActiveWindow: vi.fn(),
   activateApp: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('../../src/main/core/native', () => ({
 vi.mock('../../src/main/managers/clipboardManager', () => ({
   default: {
     writeContent: mocks.writeContent,
+    updateTextItem: mocks.updateTextItem,
     activateApp: mocks.activateApp
   }
 }))
@@ -67,5 +69,16 @@ describe('clipboard write-content IPC', () => {
     mocks.writeContent.mockReturnValue(true)
     await expect(handler({}, data, false)).resolves.toEqual({ success: true })
     expect(mocks.simulatePaste).not.toHaveBeenCalled()
+  })
+
+  it('forwards text item updates through clipboard:update-text IPC', async () => {
+    mocks.updateTextItem.mockResolvedValue({ success: true, category: 'text' })
+    const handler = mocks.handlers.get('clipboard:update-text')!
+
+    await expect(handler({}, 'item-1', 'updated content')).resolves.toEqual({
+      success: true,
+      category: 'text'
+    })
+    expect(mocks.updateTextItem).toHaveBeenCalledWith('item-1', 'updated content')
   })
 })

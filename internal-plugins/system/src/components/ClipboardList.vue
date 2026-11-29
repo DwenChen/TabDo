@@ -35,7 +35,9 @@ const emit = defineEmits([
   'split-words',
   'relay',
   'transfer-error',
-  'annotate-image'
+  'annotate-image',
+  'edit',
+  'favorite'
 ])
 
 const listRef = ref(null)
@@ -405,6 +407,8 @@ onBeforeUnmount(resetDragState)
         @delete-favorite="emit('delete-favorite', index)"
         @float-text="emit('float-text', item)"
         @split-words="emit('split-words', item)"
+        @edit="emit('edit', item, index)"
+        @favorite="emit('favorite', item)"
       />
       <ImageItem
         v-else-if="item.type === 'image' || item.category === 'image'"
@@ -414,6 +418,7 @@ onBeforeUnmount(resetDragState)
         @float-image="emit('float-image', item, $event)"
         @annotate-image="emit('annotate-image', item, $event)"
         @relay="emit('relay', item)"
+        @favorite="emit('favorite', item)"
       />
       <FileItem
         v-else-if="item.type === 'file'"
@@ -423,6 +428,7 @@ onBeforeUnmount(resetDragState)
         @toggle-expand="emit('toggle-expand', item.id)"
         @delete-favorite="emit('delete-favorite', index)"
         @relay="emit('relay', item)"
+        @favorite="emit('favorite', item)"
       />
     </div>
 

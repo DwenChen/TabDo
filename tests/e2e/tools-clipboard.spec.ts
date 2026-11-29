@@ -187,6 +187,58 @@ test('built-in tools classify history, copy multiple items and match recent clip
     // 本地版本号低于上游门槛时，多选仍通过宿主写入 API 完成。
     await tools.locator('.tab-item').getByText('文本', { exact: true }).click()
     await expect(tools.getByText('普通记录 0', { exact: true })).toBeVisible()
+    // 文本条目支持右下角收藏快捷按钮与行内编辑按钮，编辑后持久化更新。
+    const firstItem = tools.locator('.clipboard-item').first()
+    await firstItem.getByRole('button', { name: '编辑', exact: true }).click()
+    await expect(tools.getByRole('dialog', { name: '编辑文本' })).toBeVisible()
+    await tools
+      .getByRole('dialog', { name: '编辑文本' })
+      .getByLabel('文本内容')
+      .fill('已编辑记录 0')
+    await tools
+      .getByRole('dialog', { name: '编辑文本' })
+      .getByRole('button', { name: '保存' })
+      .click()
+    await expect(tools.getByText('已编辑记录 0', { exact: true })).toBeVisible()
+    await firstItem.getByRole('button', { name: '收藏', exact: true }).click()
+    await expect(tools.locator('.dialog-content')).toContainText('添加收藏')
+    await tools.locator('.dialog-content').getByPlaceholder('请输入备注(可选)').fill('快捷收藏备注')
+    await tools.locator('.dialog-content').getByRole('button', { name: '确定' }).click()
+    await tools.locator('.tab-item').getByText('收藏', { exact: false }).click()
+    await expect(tools.getByText('已编辑记录 0', { exact: true })).toBeVisible()
+    await expect(tools.getByText('快捷收藏备注', { exact: true })).toBeVisible()
+    await tools
+      .locator('.clipboard-item')
+      .first()
+      .getByRole('button', { name: '编辑', exact: true })
+      .click()
+    await tools
+      .getByRole('dialog', { name: '编辑文本' })
+      .getByLabel('文本内容')
+      .fill('收藏已编辑正文')
+    await tools
+      .getByRole('dialog', { name: '编辑文本' })
+      .getByRole('button', { name: '保存' })
+      .click()
+    await expect(tools.getByText('收藏已编辑正文', { exact: true })).toBeVisible()
+    await tools.locator('.tab-item').getByText('文本', { exact: true }).click()
+    await expect(tools.getByText('已编辑记录 0', { exact: true })).toBeVisible()
+    await fs.writeFile(
+      testInfo.outputPath('tools-clipboard-actions.png'),
+      Buffer.from(
+        await app.evaluate(async ({ webContents }) =>
+          (
+            await webContents
+              .getAllWebContents()
+              .find((c) => c.getURL().startsWith('http://127.0.0.1:15178'))!
+              .capturePage()
+          )
+            .toPNG()
+            .toString('base64')
+        ),
+        'base64'
+      )
+    )
     await expect(tools.locator('.clipboard-item.selected')).toHaveCount(0)
     await tools.locator('.selection-checkbox').nth(0).click()
     await tools.locator('.selection-checkbox').nth(1).click()
@@ -222,7 +274,7 @@ test('built-in tools classify history, copy multiple items and match recent clip
       .context()
       .pages()
       .find((p) => p.url().startsWith('http://127.0.0.1:15178'))!
-    await expect(tools.getByText('普通记录 0', { exact: true })).toBeVisible()
+    await expect(tools.getByText('已编辑记录 0', { exact: true })).toBeVisible()
     await expect(tools.locator('.copy-btn')).toBeDisabled()
     const selectedText = []
     for (const index of [2, 3]) {
@@ -378,7 +430,7 @@ test('built-in tools classify history, copy multiple items and match recent clip
         .context()
         .pages()
         .find((p) => p.url().startsWith('http://127.0.0.1:15178'))!
-      await expect(tools.getByText('普通记录 0', { exact: true })).toBeVisible()
+      await expect(tools.getByText('已编辑记录 0', { exact: true })).toBeVisible()
       await tools.locator('.tab-item').getByText('代码', { exact: true }).click()
       await expect(tools.locator('.content-code')).toContainText('const answer = 42')
 

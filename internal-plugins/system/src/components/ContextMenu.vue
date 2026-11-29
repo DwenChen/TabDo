@@ -7,14 +7,24 @@ defineProps({
   canFloat: { type: Boolean, default: false },
   canRelay: { type: Boolean, default: false },
   canAnnotate: { type: Boolean, default: false },
-  canSplitWords: { type: Boolean, default: false }
+  canSplitWords: { type: Boolean, default: false },
+  canEdit: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['favorite', 'delete', 'float', 'annotate', 'relay', 'split-words'])
+const emit = defineEmits([
+  'favorite',
+  'delete',
+  'float',
+  'annotate',
+  'relay',
+  'split-words',
+  'edit'
+])
 </script>
 
 <template>
   <div v-if="show" class="context-menu" :style="{ left: x + 'px', top: y + 'px' }" @click.stop>
+    <div v-if="canEdit" class="context-menu-item" @click="emit('edit')">✎ <span>编辑</span></div>
     <div v-if="canSplitWords" class="context-menu-item" @click="emit('split-words')">
       ✂ <span>拆分选词</span>
     </div>

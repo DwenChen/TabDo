@@ -283,10 +283,28 @@ async function operate(senderId: number, action: string, value: unknown): Promis
   if (action === 'split') {
     const id = typeof value === 'string' ? value : ''
     const row = entry.rows.find((item) => item.id === id)
-    if (!row || row.type !== 'text' || !row.text)
-      throw new Error('请选择一条可拆分的文本条目')
+    if (!row || row.type !== 'text' || !row.text) throw new Error('请选择一条可拆分的文本条目')
     await openWordPicker(row.text)
     return true
+  }
+  // 编辑只更新所属会话中的文本条目与字节计数，不修改剪贴板历史或原文件。
+  if (action === 'edit') {
+    const payload = value && typeof value === 'object' ? (value as Record<string, unknown>) : null
+    const id = typeof payload?.id === 'string' ? payload.id : ''
+    const text = typeof payload?.text === 'string' ? payload.text : ''
+    if (!id) throw new Error('请选择有效的文本条目')
+    if (!text.length) throw new Error('文本内容不能为空')
+    if (text.length > 1_000_000) throw new Error('文本内容过长，无法保存')
+    const row = entry.rows.find((item) => item.id === id)
+    if (!row || row.type !== 'text') throw new Error('仅支持编辑文本条目')
+    const oldBytes = row.sizeBytes ?? Buffer.byteLength(row.text || '')
+    const newBytes = Buffer.byteLength(text)
+    const nextBytes = Math.max(0, entry.bytes - oldBytes + newBytes)
+    if (nextBytes > limit) throw new Error('悬浮中转内容超过64MB，请删除部分条目后重试')
+    row.text = text
+    row.sizeBytes = newBytes
+    entry.bytes = nextBytes
+    return { id: row.id, text: row.text }
   }
   const ids = Array.isArray(value) ? value : typeof value === 'string' ? [value] : []
   if (ids.length > 1000 || new Set(ids).size !== ids.length) throw new Error('选择数量无效')
@@ -429,11 +447,17 @@ export async function openRelay(inputs: RelayInput[] = []): Promise<number> {
     if (!window.isDestroyed()) window.destroy()
   })
   window.webContents.on('will-navigate', (event) => event.preventDefault())
-  window.webContents.on('context-menu', (_event, params) =>
-    Menu.buildFromTemplate([
-      { role: 'copy', label: '复制选中文字', enabled: !!params.selectionText }
-    ]).popup({ window })
-  )
+  window.webContents.on('context-menu', (_event, params) => {
+    const template = params.isEditable
+      ? [
+          { role: 'cut' as const, label: '剪切', enabled: params.editFlags.canCut },
+          { role: 'copy' as const, label: '复制', enabled: params.editFlags.canCopy },
+          { role: 'paste' as const, label: '粘贴', enabled: params.editFlags.canPaste },
+          { role: 'selectAll' as const, label: '全选', enabled: params.editFlags.canSelectAll }
+        ]
+      : [{ role: 'copy' as const, label: '复制选中文字', enabled: !!params.selectionText }]
+    Menu.buildFromTemplate(template).popup({ window })
+  })
   try {
     append(entry, inputs)
     clipboardEvents.on('captured', onCapture)

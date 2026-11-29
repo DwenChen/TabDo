@@ -1,4 +1,5 @@
 import { ref, onScopeDispose } from 'vue'
+import { classifyClipboardText } from '@shared/clipboardCategory'
 import { FAVORITE_STORAGE_KEY } from '@/constants'
 
 /**
@@ -147,6 +148,34 @@ export function useFavorites() {
     return saved
   }
 
+  /**
+   * 更新指定位置文本收藏的正文，并在保存失败时回滚。
+   * @param {number} index 收藏列表下标。
+   * @param {string} content 编辑后的非空文本。
+   * @returns {Promise<boolean>} 保存是否成功。
+   */
+  const updateFavoriteText = async (index, content) => {
+    const item = favorites.value[index]
+    if (!item || item.type !== 'text' || typeof content !== 'string' || content.length === 0) {
+      return false
+    }
+    const previousItem = item
+    const nextItem = {
+      ...item,
+      content,
+      charCount: content.length,
+      preview: content.length > 100 ? content.slice(0, 100) + '...' : content,
+      category: classifyClipboardText(content)
+    }
+    favorites.value.splice(index, 1, nextItem)
+    const currentVersion = ++mutationVersion
+    const saved = await saveFavorites()
+    if (!disposed && !saved && mutationVersion === currentVersion) {
+      favorites.value.splice(index, 1, previousItem)
+    }
+    return saved
+  }
+
   return {
     favorites,
     loadFavorites,
@@ -154,6 +183,7 @@ export function useFavorites() {
     addFavorite,
     deleteFavorite,
     deleteFavorites,
-    moveFavorite
+    moveFavorite,
+    updateFavoriteText
   }
 }

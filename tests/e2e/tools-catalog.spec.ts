@@ -199,7 +199,7 @@ test('工具分类保留各指令操作，所有可见子组件提供任务栏�
       ['file-renamer', '.rename-page input'],
       ['folder-break', '.break-page select'],
       ['file-locksmith', '.lock-empty'],
-      ['qrcode-scan', '.qr-empty'],
+      ['qrcode-scan', '.qr-result'],
       ['local-search', '.search-empty'],
       ['screen-recorder', '.app-workspace input'],
       ['image-batch', '.media-empty'],

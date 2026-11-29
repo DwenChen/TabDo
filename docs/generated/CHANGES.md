@@ -2,6 +2,41 @@
 
 > 自动生成；原始记录在 [entries](../history/entries/)。
 
+## 2026-11-29 · 发布 TabDo 1.5.14，优化剪贴板与悬浮中转文本编辑、剪贴板快捷收藏、中转长文本折叠、扫码无图直出及复制后关闭，并调整文字识别结果操作与右键复制
+
+记录：[release-1.5.14](../../docs/history/entries/2026-11-29-02-release-1.5.14.json)；版本：1.5.14。
+
+- 更新 package.json 与 README.md 基准版本至 1.5.14，补充剪贴板编辑/快捷收藏及悬浮中转编辑/长文本折叠说明，changelog.md 新增 1.5.14 更新说明。
+- 推送前复核 README.md、docs/floating-content.md、docs/tools-development.md、docs/usage-guide.md 与应用内教程 tutorialChapters.ts。
+- 同步更新版本后的本地免安装预览（保留既有配置与插件），执行类型检查、维护校验与文档校验后准备提交并推送 main 与 v1.5.14。
+
+- 验证：corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过。
+- 验证：按用户指示本轮无需进行全量回归；corepack pnpm test 完整单测共 144 个文件（976 项），143 个文件（975 项）通过（归档 .artifacts/runs/2026-11-29T07-15-19-871Z-unit），仅 tests/main/presentationBehavior.test.ts:297 原生窗口列表检查因当前无交互桌面窗口返回 0 而失败。
+- 验证：corepack pnpm build:call-ai、设置插件构建、corepack pnpm build:tools 与 electron-vite build 均通过。
+- 验证：corepack pnpm preview:sync 同步至 .local/portable-preview，保留 257 个既有配置与插件文件，核验 2146 个程序文件（版本 1.5.14）；清理上轮回退 update-1795931476571/previous-resources 与本次已消费暂存后，corepack pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体依赖）。
+- 验证：corepack pnpm docs:check（38 个文档、262 条本地链接，0 错误）与 corepack pnpm maintain / maintain:check 通过。
+
+## 2026-11-29 · 优化剪贴板与悬浮中转文本编辑、剪贴板快捷收藏、中转长文本折叠、扫码无图直出及复制后关闭，并调整文字识别结果操作与右键复制
+
+记录：[tools-clipboard-qr-ocr-polish](../../docs/history/entries/2026-11-29-01-tools-clipboard-qr-ocr-polish.json)；版本：未发布。
+
+- 剪贴板文本条目支持编辑：新增 EditTextDialog 对话框、TextItem 行内“编辑”按钮与 ContextMenu 右键“编辑”入口；历史记录通过 clipboard:update-text 与 clipboardManager.updateTextItem 持久化更新正文、摘要、MD5 及共享 classifyClipboardText 分类，收藏列表通过 useFavorites.updateFavoriteText 同步更新并保持失败回滚。
+- 剪贴板全部、文本/代码/链接、图像及文件条目右下角新增 FavoriteQuickButton 收藏快捷按钮（收藏页不重复显示），点击直接打开收藏备注对话框；移除 TextItem 与 FileItem 展开按钮的绝对居中定位并调整底部元信息栏换行，避免窄窗口按钮重叠。
+- 悬浮中转文本条目新增“✎”编辑按钮与 #edit-dialog 对话框（经 tools-text-float 的 edit 动作校验内容与 64MB 上限并更新字节计数），同时为长文本增加约 4 行折叠高度与“▼ 展开 / ▲ 收起”切换（随追加、编辑和 ResizeObserver 动态重算）。
+- 扫码（QrScanner.vue）移除图片预览左栏，改为单栏直接展示扫描结果并收紧窗口首帧高度至 340px（plugin.json 与 pluginManager.ts）；点击“复制内容”写入剪贴板后通过 internal:tools-close-session 自动关闭当前工具会话（分离窗口关闭自身，嵌入窗口隐藏主窗口并恢复原焦点）。
+- 文字识别（ProviderTools.vue）在 ocr 模式下移除“粘贴结果”按键（保留公式识别既有入口），并为识别结果、图上选中文字与翻译结果文本框增加右键菜单，右键按下时保留现有选区并提供“复制选中文字”与“全选”。
+- 同步更新 docs/floating-content.md、docs/tools-development.md、docs/usage-guide.md 与设置应用内教程 tutorialChapters.ts，以及受影响的单元测试与源码 Electron E2E 用例。
+
+- 验证：corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过。
+- 验证：eslint 检查本轮修改的 ts/js/vue 文件无错误与警告（src/main/api/plugin/internal.ts 仅存在第 251 行既有 no-control-regex 错误，未动及）。
+- 验证：node scripts/run-tests.cjs unit 运行 7 个受影响单测文件（clipboardCategory、clipboardWriteContentApi、clipboardSelectionState、clipboardTypeDetection、clipboardShutdown、projectMaintenance、portablePreviewResources）56 项全部通过；归档 .artifacts/runs/2026-11-29T05-46-51-490Z-unit。
+- 验证：corepack pnpm test:e2e tests/e2e/tools-expanded.spec.ts tests/e2e/tools-catalog.spec.ts 通过（含扫码无图片预览单栏空态、真实二维码解码、链接点击、复制后自动关闭及明暗主题断言）；归档 .artifacts/runs/2026-11-29T05-29-44-144Z-e2e。已查看 tools-qr-empty.png、tools-qr.png 与 tools-qr-dark.png：界面只保留单栏扫描结果与顶部操作栏，明暗主题对比清晰无横向溢出。
+- 验证：corepack pnpm test:e2e tests/e2e/builtin-providers.spec.ts 通过（46.0 秒，归档 .artifacts/runs/2026-11-29T05-42-07-217Z-e2e）；覆盖文字识别移除“粘贴结果”按键及结果框选区右键“复制选中文字”。已查看 ocr-result-context-menu.png：HELLO 保持高亮，“复制选中文字”与“全选”菜单底色不透明、操作栏仅保留“复制结果”。
+- 验证：tests/e2e/tools-clipboard.spec.ts 与 tests/e2e/floating-relay.spec.ts 中新增的剪贴板编辑、收藏快捷按钮、收藏编辑、悬浮中转编辑及大段文本折叠/展开断言均已在运行中通过（已查看 .artifacts/runs/2026-11-29T05-25-17-301Z-e2e 的 tools-clipboard-actions.png 与 .artifacts/runs/2026-11-29T05-32-42-055Z-e2e 的 relay-collapsed.png 及 test-failed-1.png）；两条用例后段依赖 Win32 SetCursorPos/mouse_event 的全局鼠标中键与跨窗原生拖放在当前非交互桌面会话中失败（实测 SetCursorPos 返回 False、GetForegroundWindow=0），归档保留在 .artifacts/runs/2026-11-29T05-37-41-169Z-e2e 与 .artifacts/runs/2026-11-29T05-43-54-377Z-e2e。
+- 验证：corepack pnpm build:call-ai、设置插件构建、corepack pnpm build:tools 与 electron-vite build 全部通过。
+- 验证：corepack pnpm preview:sync 同步至 .local/portable-preview，保留 257 个既有配置与插件文件，核验 2146 个程序文件（版本 1.5.13）；corepack pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体依赖）；核验 preview app.asar 已包含 clipboard:update-text、internal:tools-close-session 与 tools-text-float 编辑/折叠实现。
+- 验证：按项目空间规范清理上轮程序回退 update-1795694569576/previous-resources（724.3 MiB）与本轮已消费暂存 update-1795931476571/app（670.2 MiB）、new-resources（0 MiB），共清理 1394.4 MiB；保留最近一次回退 update-1795931476571/previous-resources 及全部 preservation.json，清理后再次通过 corepack pnpm test:preview:resources。
+
 ## 2026-11-26 · 发布 TabDo 1.5.13，修复互联传输大文件中断、接收端误报完成与连接超时弹窗，并统一插件标题栏右上角元素
 
 记录：[release-1.5.13](../../docs/history/entries/2026-11-26-03-release-1.5.13.json)；版本：1.5.13。

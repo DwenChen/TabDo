@@ -1,10 +1,12 @@
 <script setup>
+import FavoriteQuickButton from './FavoriteQuickButton.vue'
+
 defineProps({
   item: { type: Object, required: true },
   isFavoriteTab: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['delete-favorite', 'float-image', 'annotate-image', 'relay'])
+const emit = defineEmits(['delete-favorite', 'float-image', 'annotate-image', 'relay', 'favorite'])
 </script>
 
 <template>
@@ -36,6 +38,7 @@ const emit = defineEmits(['delete-favorite', 'float-image', 'annotate-image', 'r
         ✕
       </button>
       <span class="meta-count">{{ item.size }}</span>
+      <FavoriteQuickButton v-if="!isFavoriteTab" @favorite="emit('favorite')" />
     </div>
   </div>
 </template>
@@ -77,7 +80,8 @@ const emit = defineEmits(['delete-favorite', 'float-image', 'annotate-image', 'r
 .item-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   color: var(--text-tertiary);
   font-size: 12px;
   position: relative;

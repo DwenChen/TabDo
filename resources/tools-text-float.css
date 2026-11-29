@@ -160,7 +160,8 @@ main {
 }
 .delete-entry,
 .reorder-handle,
-.split-entry {
+.split-entry,
+.edit-entry {
   border: 0;
   padding: 0 3px;
   background: transparent;
@@ -174,7 +175,12 @@ main {
   font-size: 15px;
   line-height: 1.2;
 }
-.split-entry:hover {
+.edit-entry {
+  font-size: 14px;
+  line-height: 1.2;
+}
+.split-entry:hover,
+.edit-entry:hover {
   color: var(--accent);
   opacity: 1;
 }
@@ -233,6 +239,72 @@ main {
   margin: 0;
   font: inherit;
   user-select: text;
+}
+.entry pre.is-collapsed {
+  max-height: 88px;
+  overflow: hidden;
+}
+.toggle-expand {
+  margin-top: 4px;
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.toggle-expand:hover {
+  text-decoration: underline;
+}
+#edit-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.edit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+#edit-close {
+  border: 0;
+  padding: 0 6px;
+  font-size: 18px;
+  line-height: 1.2;
+}
+#edit-textarea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  outline: none;
+}
+#edit-textarea:focus {
+  border-color: var(--accent);
+}
+.edit-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#edit-count {
+  margin-right: auto;
+  font-size: 12px;
+  opacity: 0.7;
+}
+#edit-save {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
 }
 footer {
   min-height: 30px;

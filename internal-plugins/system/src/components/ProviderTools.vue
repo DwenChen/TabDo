@@ -63,6 +63,7 @@ const translationDirection = computed(() => {
 })
 const resultScroll = ref(null)
 const selectionCard = ref(null)
+const textMenu = ref({ show: false, x: 0, y: 0, text: '', target: null })
 const cleanup = new Set()
 let disposed = false
 let currentRequest = ''
@@ -391,6 +392,94 @@ function changeProvider() {
 }
 
 /**
+ * 在文本框有选中文字时拦截右键按下默认的光标重定位，保留现有选区供右键菜单复制。
+ * @param {MouseEvent} event 鼠标按下事件。
+ * @returns {void} 无返回值。
+ */
+function preserveSelectionOnRightClick(event) {
+  if (event.button !== 2) return
+  const target = event.currentTarget
+  if (!target || typeof target.selectionStart !== 'number') return
+  if (target.selectionStart !== target.selectionEnd) {
+    event.preventDefault()
+  }
+}
+
+/**
+ * 在识别或翻译文本框右键时打开操作菜单，支持复制用户当前选中的文字。
+ * @param {MouseEvent} event 右键菜单事件。
+ * @returns {void} 无返回值。
+ */
+function openTextContextMenu(event) {
+  const target = event.currentTarget
+  if (!target || typeof target.selectionStart !== 'number') return
+  const selectedSlice = target.value.slice(target.selectionStart, target.selectionEnd)
+  event.preventDefault()
+  textMenu.value = {
+    show: true,
+    x: Math.max(4, Math.min(event.clientX, window.innerWidth - 148)),
+    y: Math.max(4, Math.min(event.clientY, window.innerHeight - 92)),
+    text: selectedSlice,
+    target
+  }
+}
+
+/**
+ * 关闭识别结果框右键菜单并释放目标引用。
+ * @returns {void} 无返回值。
+ */
+function closeTextContextMenu() {
+  if (!textMenu.value.show) return
+  textMenu.value = { show: false, x: 0, y: 0, text: '', target: null }
+}
+
+/**
+ * 复制右键菜单打开时用户选中的文本。
+ * @returns {Promise<void>} 写入剪贴板完成后的 Promise。
+ */
+async function copyMenuSelection() {
+  const text = textMenu.value.text
+  closeTextContextMenu()
+  if (!text) return
+  await copy(text)
+}
+
+/**
+ * 全选当前触发右键菜单的文本框正文。
+ * @returns {void} 无返回值。
+ */
+function selectAllFromMenu() {
+  const target = textMenu.value.target
+  closeTextContextMenu()
+  if (!target) return
+  target.focus()
+  target.select()
+}
+
+/**
+ * 点击文本框右键菜单外部时立即收起菜单。
+ * @param {MouseEvent} event 鼠标按下事件。
+ * @returns {void} 无返回值。
+ */
+function handleWindowMousedown(event) {
+  if (!textMenu.value.show) return
+  if (!event.target?.closest?.('.text-context-menu')) {
+    closeTextContextMenu()
+  }
+}
+
+/**
+ * 按下 Esc 时收起文本框右键菜单。
+ * @param {KeyboardEvent} event 键盘事件。
+ * @returns {void} 无返回值。
+ */
+function handleWindowKeydown(event) {
+  if (event.key === 'Escape' && textMenu.value.show) {
+    closeTextContextMenu()
+  }
+}
+
+/**
  * 复制或粘贴文本，完整写入链登记为必要任务。
  * @param text 输出文本。
  * @param paste 是否粘贴到外部窗口。
@@ -426,7 +515,10 @@ async function dispose() {
   if (disposed) return
   disposed = true
   refreshVersion++
+  closeTextContextMenu()
   document.removeEventListener('paste', pasteImage)
+  window.removeEventListener('mousedown', handleWindowMousedown)
+  window.removeEventListener('keydown', handleWindowKeydown)
   for (const release of cleanup) release()
   cleanup.clear()
   image.value = ''
@@ -440,6 +532,8 @@ onMounted(async () => {
     await refresh()
     if (disposed) return
     document.addEventListener('paste', pasteImage)
+    window.addEventListener('mousedown', handleWindowMousedown)
+    window.addEventListener('keydown', handleWindowKeydown)
     await window.tabdo.removeSubInput()
     if (disposed) return
     const payload = props.action.payload
@@ -520,7 +614,12 @@ onMounted(async () => {
             {{ busy === 'recognize' ? '正在识别…' : '重新识别' }}</button
           ><button v-if="busy" @click="cancel">取消</button>
         </header>
-        <div ref="resultScroll" class="result-scroll" :aria-busy="!!busy">
+        <div
+          ref="resultScroll"
+          class="result-scroll"
+          :aria-busy="!!busy"
+          @scroll="closeTextContextMenu"
+        >
           <div
             v-if="message || busy"
             class="status-message"
@@ -566,6 +665,8 @@ onMounted(async () => {
               rows="8"
               spellcheck="false"
               @input="editResult"
+              @mousedown="preserveSelectionOnRightClick"
+              @contextmenu="openTextContextMenu"
             ></textarea>
             <div v-if="selectedText" ref="selectionCard" class="selection-card">
               <label
@@ -574,6 +675,8 @@ onMounted(async () => {
                   aria-label="图上选中文字"
                   rows="2"
                   readonly
+                  @mousedown="preserveSelectionOnRightClick"
+                  @contextmenu="openTextContextMenu"
                 ></textarea>
               </label>
               <div class="inline-actions">
@@ -583,8 +686,8 @@ onMounted(async () => {
             </div>
             <div class="result-actions">
               <button @click="copy(result)">复制结果</button
-              ><button @click="copy(result, true)">粘贴结果</button
               ><template v-if="mode === 'formula'"
+                ><button @click="copy(result, true)">粘贴结果</button
                 ><button @click="copy('$' + result + '$')">复制 $…$</button
                 ><button @click="copy('$$' + result + '$$')">复制 $$…$$</button></template
               >
@@ -617,7 +720,14 @@ onMounted(async () => {
               <summary>本次翻译原文</summary>
               <p class="source-text">{{ translatedSource }}</p>
             </details>
-            <textarea :value="translation" aria-label="翻译结果" rows="4" readonly></textarea>
+            <textarea
+              :value="translation"
+              aria-label="翻译结果"
+              rows="4"
+              readonly
+              @mousedown="preserveSelectionOnRightClick"
+              @contextmenu="openTextContextMenu"
+            ></textarea>
             <div class="result-actions">
               <button @click="copy(translation)">复制译文</button
               ><button @click="copy(translation, true)">粘贴译文</button>
@@ -639,6 +749,26 @@ onMounted(async () => {
           </div>
         </details>
       </section>
+    </div>
+    <div
+      v-if="textMenu.show"
+      class="text-context-menu"
+      role="menu"
+      aria-label="文本操作菜单"
+      :style="{ left: textMenu.x + 'px', top: textMenu.y + 'px' }"
+      @mousedown.prevent
+    >
+      <button type="button" role="menuitem" :disabled="!textMenu.text" @click="copyMenuSelection">
+        复制选中文字
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        :disabled="!textMenu.target?.value"
+        @click="selectAllFromMenu"
+      >
+        全选
+      </button>
     </div>
   </div>
 </template>
@@ -970,6 +1100,33 @@ summary {
 }
 .pane-image :deep(.image-viewport) {
   max-height: 55vh;
+}
+.text-context-menu {
+  position: fixed;
+  z-index: 2000;
+  min-width: 132px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+.text-context-menu button {
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 7px 10px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+.text-context-menu button:not(:disabled):hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 @media (max-width: 650px) {
   .provider-tools {

@@ -227,3 +227,45 @@ describe('clipboard content writing', () => {
     )
   })
 })
+
+describe('clipboard text item editing', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('updates an existing text entry, refreshes preview/hash and reclassifies category', async () => {
+    vi.mocked(lmdbInstance.promises.get).mockResolvedValueOnce({
+      _id: 'CLIPBOARD/text-1',
+      type: 'text',
+      timestamp: 1000,
+      hash: 'old-hash',
+      content: 'hello',
+      preview: 'hello'
+    } as any)
+
+    const result = await clipboardManager.updateTextItem(
+      'text-1',
+      'https://example.com/updated-link'
+    )
+
+    expect(result).toEqual({ success: true, category: 'link' })
+    expect(lmdbInstance.promises.put).toHaveBeenCalledWith(
+      expect.objectContaining({
+        _id: 'CLIPBOARD/text-1',
+        type: 'text',
+        content: 'https://example.com/updated-link',
+        preview: 'https://example.com/updated-link'
+      })
+    )
+  })
+
+  it('rejects empty text or non-text entries when updating', async () => {
+    expect(await clipboardManager.updateTextItem('text-1', '')).toEqual({ success: false })
+    vi.mocked(lmdbInstance.promises.get).mockResolvedValueOnce({
+      _id: 'CLIPBOARD/img-1',
+      type: 'image'
+    } as any)
+    expect(await clipboardManager.updateTextItem('img-1', 'new text')).toEqual({ success: false })
+    expect(lmdbInstance.promises.put).not.toHaveBeenCalled()
+  })
+})

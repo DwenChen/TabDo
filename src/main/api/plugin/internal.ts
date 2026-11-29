@@ -344,6 +344,21 @@ export class InternalPluginAPI {
       const text = typeof request?.text === 'string' ? request.text : ''
       return openWordPicker(text)
     })
+    // 扫码复制等完成后自动关闭当前工具会话（分离窗口关闭自身，嵌入模式隐藏主窗口并恢复焦点）。
+    ipcMain.handle('internal:tools-close-session', (event) => {
+      this.requireTools(event)
+      const owner = detachedWindowManager.getWindowByPluginWebContents(event.sender.id)
+      if (owner && !owner.isDestroyed()) {
+        setImmediate(() => {
+          if (!owner.isDestroyed()) owner.close()
+        })
+        return true
+      }
+      setImmediate(() => {
+        windowManager.hideWindow(true)
+      })
+      return true
+    })
     // ==================== 数据库 API (ZTOOLS/ 命名空间) ====================
     ipcMain.handle('internal:db-put', (event, key: string, value: any) => {
       if (!requireInternalPlugin(this.pluginManager, event)) {

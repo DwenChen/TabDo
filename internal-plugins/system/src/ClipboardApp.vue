@@ -17,6 +17,7 @@ import SideBar from '@/components/SideBar.vue'
 import ContextMenu from '@/components/ContextMenu.vue'
 import FavoriteDialog from '@/components/FavoriteDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import EditTextDialog from '@/components/EditTextDialog.vue'
 
 // ---- 状态 ----
 const activeTab = ref('all')
@@ -169,8 +170,15 @@ async function floatItem(edit = false, target = null, source = null) {
   }
 }
 // ---- Composables ----
-const { favorites, loadFavorites, addFavorite, deleteFavorite, deleteFavorites, moveFavorite } =
-  useFavorites()
+const {
+  favorites,
+  loadFavorites,
+  addFavorite,
+  deleteFavorite,
+  deleteFavorites,
+  moveFavorite,
+  updateFavoriteText
+} = useFavorites()
 
 const {
   loading,
@@ -243,6 +251,76 @@ const writeClipboardItems = async (items, shouldPaste = true) => {
 const showDeleteConfirm = ref(false)
 const deleteTargetItems = ref([])
 const deleteFromFavorites = ref(false)
+const editDialog = ref({
+  show: false,
+  item: null,
+  index: -1,
+  isFavorite: false
+})
+
+/**
+ * 为右键或快捷按钮打开文本编辑框。
+ * @param {object|null} target 目标条目，省略时读取当前右键条目。
+ * @param {number} [index=-1] 条目在当前列表中的下标，收藏编辑用于定位保存位置。
+ * @returns {void} 无返回值。
+ */
+const openEditDialog = (target = null, index = -1) => {
+  const item = target || contextMenu.value.item
+  hideContextMenu()
+  if (!item || item.type !== 'text') return
+  const resolvedIndex = index >= 0 ? index : filteredData.value.indexOf(item)
+  editDialog.value = {
+    show: true,
+    item,
+    index: resolvedIndex,
+    isFavorite: activeTab.value === 'favorite'
+  }
+}
+
+/**
+ * 保存编辑后的文本到历史记录或收藏，并刷新当前视图状态。
+ * @param {string} nextContent 编辑后的非空正文。
+ * @returns {Promise<void>} 保存完成后的 Promise。
+ */
+const handleEditConfirm = async (nextContent) => {
+  const { item, index, isFavorite } = editDialog.value
+  editDialog.value = { show: false, item: null, index: -1, isFavorite: false }
+  if (!item || typeof nextContent !== 'string' || nextContent.length === 0) return
+  if (nextContent === item.content) return
+  try {
+    if (isFavorite) {
+      const saved = await updateFavoriteText(index, nextContent)
+      if (!saved) {
+        showFloatingMessage('保存修改失败')
+        return
+      }
+      if (activeTab.value === 'favorite') {
+        fetchClipboardHistory()
+      }
+    } else {
+      const result = await window.toolsLifecycle.runTask(() =>
+        window.tabdo.clipboard.updateText(item.id, nextContent)
+      )
+      if (!result?.success) {
+        showFloatingMessage('保存修改失败')
+        return
+      }
+      doReload()
+    }
+    showFloatingMessage('已保存修改', 2000)
+  } catch (error) {
+    console.error('编辑文本失败:', error)
+    showFloatingMessage('保存修改失败')
+  }
+}
+
+/**
+ * 取消当前文本编辑并关闭编辑框。
+ * @returns {void} 无返回值。
+ */
+const handleEditCancel = () => {
+  editDialog.value = { show: false, item: null, index: -1, isFavorite: false }
+}
 
 /**
  * 准备选中条目的删除确认。
@@ -471,7 +549,11 @@ watch(activeTab, doReload)
 
 // 当对话框打开时，阻止全局键盘快捷键（如 Enter 粘贴）
 const isAnyModalOpen = computed(
-  () => showDeleteConfirm.value || showClearConfirm.value || favoriteDialog.value.show
+  () =>
+    showDeleteConfirm.value ||
+    showClearConfirm.value ||
+    favoriteDialog.value.show ||
+    editDialog.value.show
 )
 
 /**
@@ -577,6 +659,8 @@ onUnmounted(() => {
         @relay="relayItems($event)"
         @transfer-error="showFloatingMessage($event)"
         @annotate-image="(item, source) => floatItem(true, item, source)"
+        @edit="(item, index) => openEditDialog(item, index)"
+        @favorite="openFavoriteDialog($event)"
       />
       <span v-if="floatingMessage" class="floating-status" role="status">{{
         floatingMessage
@@ -602,13 +686,22 @@ onUnmounted(() => {
       :can-float="contextMenu.item?.type === 'image' || contextMenu.item?.category === 'image'"
       :can-relay="['text', 'image', 'file'].includes(contextMenu.item?.type)"
       :can-split-words="contextMenu.item?.type === 'text'"
+      :can-edit="contextMenu.item?.type === 'text'"
       :can-annotate="contextMenu.item?.type === 'image' || contextMenu.item?.category === 'image'"
       @float="floatItem(false)"
       @relay="relayItems(contextMenu.item)"
       @split-words="splitWords(contextMenu.item)"
+      @edit="openEditDialog(contextMenu.item)"
       @annotate="floatItem(true)"
       @favorite="handleOpenFavoriteDialog"
       @delete="handleDeleteItem"
+    />
+
+    <EditTextDialog
+      :show="editDialog.show"
+      :item="editDialog.item"
+      @confirm="handleEditConfirm"
+      @cancel="handleEditCancel"
     />
 
     <FavoriteDialog

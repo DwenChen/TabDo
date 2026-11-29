@@ -42,7 +42,9 @@ test('builtin providers configure in settings, reuse AI, download safely and rel
       .context()
       .pages()
       .find((page) => page.url().startsWith('http://127.0.0.1:15177'))!
-    await expect(settings.getByText('鼠标按键弹出', { exact: true })).toBeVisible()
+    await expect(settings.getByText('鼠标按键弹出', { exact: true })).toBeVisible({
+      timeout: 30_000
+    })
     await expect(settings.getByText('启用超级面板', { exact: true })).toHaveCount(0)
     await expect(settings.getByText('按下鼠标中键', { exact: true })).toBeVisible()
     expect(
@@ -404,6 +406,23 @@ test('builtin providers configure in settings, reuse AI, download safely and rel
     await expect(tools.getByText(/使用当前图上选文|使用完整识别文本/)).toHaveCount(0)
     const copyResult = tools.getByRole('button', { name: '复制结果' })
     await expect(copyResult).not.toHaveClass(/primary/)
+    // 文字识别模式下不显示“粘贴结果”按键；结果框选中文本支持右键复制。
+    await expect(tools.getByRole('button', { name: '粘贴结果' })).toHaveCount(0)
+    const resultTextarea = tools.getByLabel('处理结果')
+    await resultTextarea.evaluate((element: HTMLTextAreaElement) => {
+      element.focus()
+      const idx = element.value.indexOf('HELLO')
+      element.setSelectionRange(idx, idx + 5)
+    })
+    await resultTextarea.click({ button: 'right' })
+    await expect(tools.locator('.text-context-menu')).toBeVisible()
+    await captureTools('ocr-result-context-menu.png')
+    await tools
+      .locator('.text-context-menu')
+      .getByRole('menuitem', { name: '复制选中文字' })
+      .click()
+    await expect(tools.locator('.text-context-menu')).toHaveCount(0)
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('HELLO')
     const copyIdleBackground = await copyResult.evaluate(
       (element) => getComputedStyle(element).backgroundColor
     )

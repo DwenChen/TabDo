@@ -58,6 +58,16 @@ export class ClipboardAPI {
       }
     })
 
+    // 更新剪贴板文本记录
+    ipcMain.handle('clipboard:update-text', async (_event, id: string, content: string) => {
+      try {
+        return await clipboardManager.updateTextItem(id, content)
+      } catch (error) {
+        console.error('[Clipboard] 更新剪贴板文本失败:', error)
+        return { success: false }
+      }
+    })
+
     // 清空剪贴板历史
     ipcMain.handle('clipboard:clear', async (_event, type?: string) => {
       try {
