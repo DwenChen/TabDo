@@ -13,10 +13,14 @@
     "按用户指示本轮无需进行全量回归；corepack pnpm test 完整单测共 144 个文件（976 项），143 个文件（975 项）通过（归档 .artifacts/runs/2026-11-29T07-15-19-871Z-unit），仅 tests/main/presentationBehavior.test.ts:297 原生窗口列表检查因当前无交互桌面窗口返回 0 而失败。",
     "corepack pnpm build:call-ai、设置插件构建、corepack pnpm build:tools 与 electron-vite build 均通过。",
     "corepack pnpm preview:sync 同步至 .local/portable-preview，保留 257 个既有配置与插件文件，核验 2146 个程序文件（版本 1.5.14）；清理上轮回退 update-1795931476571/previous-resources 与本次已消费暂存后，corepack pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体依赖）。",
-    "corepack pnpm docs:check（38 个文档、262 条本地链接，0 错误）与 corepack pnpm maintain / maintain:check 通过。"
+    "corepack pnpm docs:check（38 个文档、262 条本地链接，0 错误）与 corepack pnpm maintain / maintain:check 通过。",
+    "通过提交及推送 hooks，提交 0b8e67b04ed91b887423dfeda4cf3b755d828b23 并推送 main 与 v1.5.14，远端 main 与标签指向同一提交。",
+    "云端 https://github.com/DwenChen/TabDo/actions/runs/46238175073 的 build（07:28:46Z–07:36:52Z）与 publish（07:36:54Z–07:38:04Z）均成功。https://github.com/DwenChen/TabDo/releases/tag/v1.5.14 非草稿、非预发布，目标提交为 0b8e67b04ed91b887423dfeda4cf3b755d828b23，已成为最新正式版；发行 id 462152460，published_at 2026-11-29T07:37:49Z。",
+    "Release 已上传 latest.yml、TabDo-1.5.14-win-x64-setup.exe、TabDo-1.5.14-win-x64-setup.exe.blockmap 与 TabDo-1.5.14-win-x64.zip 四个附件，状态均为 uploaded。"
   ],
   "pending": [
-    "提交并推送 main 与 v1.5.14 标签，跟踪云端 Release TabDo 工作流至构建与发布完成（按用户指示 release 后不下载校验产物）。"
+    "按用户指示 release 后不下载产物做 SHA-256/SHA-512 与 ZIP 内容核验，只核对云端构建、标签、发行状态与附件上传状态。",
+    "在正常交互式桌面会话中复验剪贴板中键快速匹配、悬浮中转跨窗原生拖放，以及剪贴板/悬浮中转/扫码/文字识别的实际交互体验。"
   ],
   "preview": "已同步 .local/portable-preview，保留既有 257 个配置与插件文件，2146 个程序文件逐文件核验通过，版本 1.5.14"
 }

@@ -15,6 +15,9 @@
 - 验证：corepack pnpm build:call-ai、设置插件构建、corepack pnpm build:tools 与 electron-vite build 均通过。
 - 验证：corepack pnpm preview:sync 同步至 .local/portable-preview，保留 257 个既有配置与插件文件，核验 2146 个程序文件（版本 1.5.14）；清理上轮回退 update-1795931476571/previous-resources 与本次已消费暂存后，corepack pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体依赖）。
 - 验证：corepack pnpm docs:check（38 个文档、262 条本地链接，0 错误）与 corepack pnpm maintain / maintain:check 通过。
+- 验证：通过提交及推送 hooks，提交 0b8e67b04ed91b887423dfeda4cf3b755d828b23 并推送 main 与 v1.5.14，远端 main 与标签指向同一提交。
+- 验证：云端 https://github.com/DwenChen/TabDo/actions/runs/46238175073 的 build（07:28:46Z–07:36:52Z）与 publish（07:36:54Z–07:38:04Z）均成功。https://github.com/DwenChen/TabDo/releases/tag/v1.5.14 非草稿、非预发布，目标提交为 0b8e67b04ed91b887423dfeda4cf3b755d828b23，已成为最新正式版；发行 id 462152460，published_at 2026-11-29T07:37:49Z。
+- 验证：Release 已上传 latest.yml、TabDo-1.5.14-win-x64-setup.exe、TabDo-1.5.14-win-x64-setup.exe.blockmap 与 TabDo-1.5.14-win-x64.zip 四个附件，状态均为 uploaded。
 
 ## 2026-11-29 · 优化剪贴板与悬浮中转文本编辑、剪贴板快捷收藏、中转长文本折叠、扫码无图直出及复制后关闭，并调整文字识别结果操作与右键复制
 
