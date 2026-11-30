@@ -260,6 +260,15 @@ export class InterconnectProgressWindow {
   }
 
   /**
+   * 返回当前可见进度窗的屏幕矩形，供通知弹窗避让定位。
+   * @returns 窗口可见时返回矩形区域，否则返回 null。
+   */
+  public getVisibleBounds(): Electron.Rectangle | null {
+    if (!this.window || this.window.isDestroyed() || !this.window.isVisible()) return null
+    return this.window.getBounds()
+  }
+
+  /**
    * 推送最新传输快照；有运行中任务时确保窗口存在。
    * @param payload 传输快照。
    * @returns 无返回值。

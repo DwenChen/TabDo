@@ -8,6 +8,7 @@ import { useContextMenu } from '@/composables/useContextMenu'
 import { useFavoriteDialog } from '@/composables/useFavoriteDialog'
 import {
   buildClipboardPayload,
+  buildInterconnectEntry,
   clipboardItemTransferType,
   getClipboardTransferError
 } from '@/utils/clipboardPayload'
@@ -109,6 +110,31 @@ async function splitWords(item) {
   hideContextMenu()
   try {
     await window.toolsLifecycle.runTask(() => window.tabdo.internal.tools.openWordPicker({ text }))
+  } catch (error) {
+    if (!window.toolsLifecycle.signal.aborted) showFloatingMessage(error.message)
+  }
+}
+/**
+ * 把指定条目交给互联服务发送，复用目标设备选择与后台传输。
+ * @param {object} item 用户点击“互联传输”的条目。
+ * @returns {Promise<void>} 发送启动后更新提示，失败显示宿主原因。
+ */
+async function interconnectItem(item) {
+  const entry = buildInterconnectEntry(item)
+  hideContextMenu()
+  if (!entry) {
+    showFloatingMessage('该条目没有可发送的内容')
+    return
+  }
+  showFloatingMessage('正在发送到互联设备…', 0)
+  try {
+    const result = await window.toolsLifecycle.runTask(() =>
+      window.tabdo.internal.interconnectSendEntry(entry)
+    )
+    if (window.toolsLifecycle.signal.aborted) return
+    if (result?.success) showFloatingMessage(`已发送到 ${result.deviceName || '互联设备'}`, 3000)
+    else if (result?.canceled) showFloatingMessage('')
+    else showFloatingMessage(result?.error || '互联传输失败')
   } catch (error) {
     if (!window.toolsLifecycle.signal.aborted) showFloatingMessage(error.message)
   }
@@ -660,6 +686,7 @@ onUnmounted(() => {
         @transfer-error="showFloatingMessage($event)"
         @annotate-image="(item, source) => floatItem(true, item, source)"
         @edit="(item, index) => openEditDialog(item, index)"
+        @interconnect="interconnectItem"
         @favorite="openFavoriteDialog($event)"
       />
       <span v-if="floatingMessage" class="floating-status" role="status">{{

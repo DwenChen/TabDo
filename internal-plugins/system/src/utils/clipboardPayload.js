@@ -100,6 +100,39 @@ export const buildClipboardPayload = (items) => {
 }
 
 /**
+ * 把剪贴板条目转换为互联传输载荷，保留图片、文件或文本的原始语义。
+ * @param {object|null} item 历史或收藏中的单条记录。
+ * @returns {object|null} 互联服务可校验的载荷，无可发送内容时为 null。
+ */
+export function buildInterconnectEntry(item) {
+  if (!item) return null
+
+  if (item.type === 'text') {
+    const text = typeof item.content === 'string' ? item.content : ''
+    return text ? { type: 'text', text } : null
+  }
+
+  if (item.type === 'image') {
+    const imagePath = getImagePath(item)
+    return imagePath ? { type: 'image', imagePath } : null
+  }
+
+  if (item.type === 'file') {
+    // 文件夹不能作为文件发送，只保留仍指向文件的路径。
+    const files = uniquePaths(getFilePaths(item) || []).filter((file) => {
+      const record = item.files?.find((entry) => entry?.path === file)
+      return !record?.isDirectory && record?.exists !== false
+    })
+    if (!files.length) return null
+    if (item.category === 'image' && files.length === 1)
+      return { type: 'image', imagePath: files[0] }
+    return { type: 'file', files }
+  }
+
+  return null
+}
+
+/**
  * 提取单张图片可写入的内容。
  * @param item item 参数。
  * @returns 处理结果；仅更新状态的操作无返回值。

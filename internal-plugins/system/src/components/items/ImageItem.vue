@@ -6,7 +6,14 @@ defineProps({
   isFavoriteTab: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['delete-favorite', 'float-image', 'annotate-image', 'relay', 'favorite'])
+const emit = defineEmits([
+  'delete-favorite',
+  'float-image',
+  'annotate-image',
+  'relay',
+  'interconnect',
+  'favorite'
+])
 </script>
 
 <template>
@@ -18,11 +25,6 @@ const emit = defineEmits(['delete-favorite', 'float-image', 'annotate-image', 'r
         class="image-tile"
       >
         <img :src="source" :alt="`图片 ${item.id} ${index + 1}`" draggable="false" />
-        <div class="image-actions">
-          <button @click.stop="emit('float-image', source)">悬浮固定</button
-          ><button @click.stop="emit('annotate-image', source)">标记图片</button>
-          <button @click.stop="emit('relay')">悬浮中转</button>
-        </div>
       </div>
     </div>
     <div class="item-meta">
@@ -38,27 +40,66 @@ const emit = defineEmits(['delete-favorite', 'float-image', 'annotate-image', 'r
         ✕
       </button>
       <span class="meta-count">{{ item.size }}</span>
+      <button
+        class="float-btn"
+        title="悬浮固定"
+        aria-label="悬浮固定"
+        @click.stop="emit('float-image')"
+        @dblclick.stop
+      >
+        悬浮固定
+      </button>
+      <button
+        class="float-btn"
+        title="标记图片"
+        aria-label="标记图片"
+        @click.stop="emit('annotate-image')"
+        @dblclick.stop
+      >
+        标记图片
+      </button>
+      <button
+        class="float-btn"
+        title="悬浮中转"
+        aria-label="悬浮中转"
+        @click.stop="emit('relay')"
+        @dblclick.stop
+      >
+        悬浮中转
+      </button>
+      <button
+        class="float-btn interconnect-btn"
+        title="互联传输"
+        aria-label="互联传输"
+        @click.stop="emit('interconnect')"
+        @dblclick.stop
+      >
+        ⇗
+      </button>
       <FavoriteQuickButton v-if="!isFavoriteTab" @favorite="emit('favorite')" />
     </div>
   </div>
 </template>
 
 <style scoped>
-.image-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
+.float-btn {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-color);
+  border-radius: 4px;
   padding: 4px 6px;
-}
-.image-actions button {
   font: inherit;
   font-size: 12px;
-  background: var(--bg-surface);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-  padding: 3px 7px;
   cursor: pointer;
+}
+.float-btn:hover {
+  background: var(--bg-accent-light);
+}
+.interconnect-btn {
+  padding: 4px 5px;
+  font-size: 14px;
+  line-height: 1.2;
 }
 .item-content {
   padding: 5px 10px;

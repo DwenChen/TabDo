@@ -1,5 +1,13 @@
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage } from 'electron'
-import { mkdtempSync, rmSync, writeFileSync, existsSync, statSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+  statSync
+} from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -12,6 +20,8 @@ import { getClipboardTransferError } from '../../shared/clipboardTransfer'
 import { resolveWindowOpenBounds } from '../utils/windowPlacement'
 import { getToolWindowConfig } from './toolWindowConfig'
 import { openWordPicker } from './wordPicker'
+import { getTempPath } from './appData/appDataPaths'
+import interconnectService from './interconnect/service'
 
 export interface RelayInput {
   type: 'text' | 'image' | 'file'
@@ -286,6 +296,26 @@ async function operate(senderId: number, action: string, value: unknown): Promis
     if (!row || row.type !== 'text' || !row.text) throw new Error('请选择一条可拆分的文本条目')
     await openWordPicker(row.text)
     return true
+  }
+  // 互联传输只读取当前条款目；图片先复制到稳定临时文件，避免关闭中转时中断发送。
+  if (action === 'interconnect') {
+    const id = typeof value === 'string' ? value : ''
+    const row = entry.rows.find((item) => item.id === id)
+    if (!row) throw new Error('请选择一条有效的传输条目')
+    if (row.type === 'text') {
+      if (!row.text) throw new Error('文本内容为空，无法传输')
+      return interconnectService.sendEntry({ type: 'text', text: row.text })
+    }
+    if (row.type === 'image') {
+      const source = row.files?.[0]
+      if (!source || !existsSync(source)) throw new Error('图片已失效，无法传输')
+      const directory = path.join(getTempPath(), 'interconnect')
+      mkdirSync(directory, { recursive: true })
+      const target = path.join(directory, `relay-${randomUUID()}-${path.basename(source)}`)
+      copyFileSync(source, target)
+      return interconnectService.sendEntry({ type: 'image', imagePath: target })
+    }
+    return interconnectService.sendEntry({ type: 'file', files: row.files || [] })
   }
   // 编辑只更新所属会话中的文本条目与字节计数，不修改剪贴板历史或原文件。
   if (action === 'edit') {

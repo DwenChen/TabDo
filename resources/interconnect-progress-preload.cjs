@@ -41,5 +41,31 @@ contextBridge.exposeInMainWorld('interconnectProgress', {
    * @param {string} deviceId 设备标识。
    * @returns {void}
    */
-  chooseDevice: (deviceId) => ipcRenderer.send('interconnect-choose-device', deviceId)
+  chooseDevice: (deviceId) => ipcRenderer.send('interconnect-choose-device', deviceId),
+  /**
+   * 订阅主进程推送的互联通知内容。
+   * @param {Function} callback 接收通知数据的回调。
+   * @returns {Function} 取消订阅函数。
+   */
+  onNotification: (callback) => {
+    const listener = (_event, value) => callback(value)
+    ipcRenderer.on('interconnect-notification-update', listener)
+    return () => ipcRenderer.removeListener('interconnect-notification-update', listener)
+  },
+  /**
+   * 点击通知正文，打开对应的设置页或传输窗口。
+   * @returns {void}
+   */
+  activateNotification: () => ipcRenderer.send('interconnect-notification-activate'),
+  /**
+   * 手动关闭当前通知弹窗。
+   * @returns {void}
+   */
+  dismissNotification: () => ipcRenderer.send('interconnect-notification-dismiss'),
+  /**
+   * 通知主进程鼠标是否悬停在通知弹窗上，以暂停或恢复自动关闭计时。
+   * @param {boolean} paused 是否暂停自动关闭。
+   * @returns {void}
+   */
+  pauseNotification: (paused) => ipcRenderer.send('interconnect-notification-pause', paused)
 })

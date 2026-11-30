@@ -1789,6 +1789,45 @@ class WindowManager {
   }
 
   /**
+   * 打开设置插件并直接导航到指定子页面（如互联服务）。
+   * @param routeName 设置插件目标路由名称。
+   * @returns 设置窗口打开并跳转完成后的 Promise。
+   */
+  public async showSettingsRoute(routeName: string): Promise<void> {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return
+    const normalizedRoute = routeName.trim()
+    if (!normalizedRoute) {
+      await this.showSettings()
+      return
+    }
+
+    try {
+      const settingPlugin = this.findSettingPlugin()
+      if (!settingPlugin) return
+
+      const featureCode = `ui.router?router=${normalizedRoute}`
+      // 使用 over 类型跳过同文本重入拦截，保证从其他设置页切换回来时仍会触发路由跳转。
+      const result = await api.launchPlugin({
+        path: settingPlugin.path,
+        type: 'plugin',
+        featureCode,
+        name: '设置',
+        cmdType: 'over',
+        param: {
+          code: featureCode,
+          type: 'over',
+          payload: normalizedRoute
+        }
+      })
+      if (!result.success) {
+        console.error('[Window] 打开设置指定页面失败:', normalizedRoute, result.error)
+      }
+    } catch (error) {
+      console.error('[Window] 打开设置指定页面异常:', error)
+    }
+  }
+
+  /**
    * 打开设置插件中的指定插件市场详情页。
    * @param pluginName 需要展示详情的插件名称
    * @returns 打开结果；无法启动设置插件时包含错误信息

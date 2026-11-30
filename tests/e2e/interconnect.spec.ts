@@ -503,6 +503,23 @@ test('互联服务完成配对、剪贴板同步、双向文件传输并显示�
       })
       .toBe(true)
     await expect(settings.getByText('收到配对请求')).toBeVisible({ timeout: 15000 })
+    // 配对通知使用 TabDo 自绘弹窗，左上角显示 TabDo 而非 Electron，点击后直达“设置 → 互联服务”。
+    const pairingNotice = await findDataPageWithText(app, '请求配对', 10000)
+    expect(pairingNotice).toBeTruthy()
+    await expect(pairingNotice!.getByText('TabDo', { exact: true })).toBeVisible()
+    await expect(pairingNotice!.getByText('Electron', { exact: false })).toHaveCount(0)
+    await expect(pairingNotice!.getByText('点击前往「设置 → 互联服务」')).toBeVisible()
+    await pairingNotice!.screenshot({
+      path: testInfo.outputPath('interconnect-notify-pairing.png')
+    })
+    await settings.locator('.settings-sidebar').getByRole('button', { name: '通用设置' }).click()
+    await expect(settings.getByRole('heading', { name: '超级面板' })).toBeVisible({
+      timeout: 10000
+    })
+    await pairingNotice!.locator('#card').click()
+    await expect.poll(() => pairingNotice!.isClosed(), { timeout: 10000 }).toBe(true)
+    await expect(settings.getByText('启用互联服务')).toBeVisible({ timeout: 10000 })
+
     await settings.getByRole('button', { name: '接受', exact: true }).click()
     await expect(settings.getByText('E2E 手机').first()).toBeVisible()
     await expect(settings.getByText('已配对').first()).toBeVisible()
@@ -598,12 +615,9 @@ test('互联服务完成配对、剪贴板同步、双向文件传输并显示�
     expect(payloadPort).toBeGreaterThan(0)
 
     // 进度窗在任务创建时出现，先核对发送状态再让接收方下载载荷。
-    await expect
-      .poll(() => app.windows().some((page) => page.url().startsWith('data:text/html')), {
-        timeout: 10000
-      })
-      .toBe(true)
-    const progress = app.windows().find((page) => page.url().startsWith('data:text/html'))!
+    const progressPage = await findDataPageWithText(app, 'send-me.txt', 10000)
+    expect(progressPage).toBeTruthy()
+    const progress = progressPage!
     await expect(progress.getByText('E2E 手机')).toBeVisible({ timeout: 10000 })
     await expect(progress.getByText('send-me.txt')).toBeVisible({ timeout: 10000 })
     await progress.screenshot({ path: testInfo.outputPath('interconnect-progress.png') })
@@ -677,6 +691,23 @@ test('互联服务完成配对、剪贴板同步、双向文件传输并显示�
     // 接收文件使用当前时间，不保留发送方的旧修改时间。
     const receivedStat = await fs.stat(receivedPath)
     expect(Date.now() - receivedStat.mtimeMs).toBeLessThan(5 * 60 * 1000)
+
+    // 接收完成通知使用 TabDo 弹窗并在进窗上方避让显示，点击后可直接打开互联传输窗口。
+    const transferNotice = await findDataPageWithText(app, '已接收', 10000)
+    expect(transferNotice).toBeTruthy()
+    await expect(transferNotice!.getByText('TabDo', { exact: true })).toBeVisible()
+    await expect(transferNotice!.getByText('Electron', { exact: false })).toHaveCount(0)
+    await expect(transferNotice!.getByText('点击打开「互联传输」窗口')).toBeVisible()
+    await transferNotice!.screenshot({
+      path: testInfo.outputPath('interconnect-notify-transfer.png')
+    })
+    await progress.close()
+    await expect.poll(() => progress.isClosed(), { timeout: 10000 }).toBe(true)
+    await transferNotice!.locator('#card').click()
+    await expect.poll(() => transferNotice!.isClosed(), { timeout: 10000 }).toBe(true)
+    const reopenedPanel = await findDataPageWithText(app, 'from-peer.txt', 10000)
+    expect(reopenedPanel).toBeTruthy()
+    await expect(reopenedPanel!.getByText('互联传输')).toBeVisible()
 
     // 对端提前断开时必须判定失败，不能把截断文件当成已完成落盘。
     const truncatedContent = Buffer.from('truncated payload')

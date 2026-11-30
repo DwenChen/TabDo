@@ -214,6 +214,21 @@ async function discard(id = null) {
   updateState()
 }
 /**
+ * 把单条中转内容交给互联服务发送，保留当前中转与选择集。
+ * @param {string} id 条目标识。
+ * @returns {Promise<void>} 发送启动后更新底部反馈。
+ */
+async function sendInterconnect(id) {
+  if (changing) return
+  const row = rows.find((item) => item.id === id)
+  if (!row) return
+  const result = await invoke('interconnect', id)
+  if (!result) return
+  if (result.success) status(`已发送到 ${result.deviceName || '互联设备'}`)
+  else if (result.canceled) status('已取消传输')
+  else status(result.error || '互联传输失败', true)
+}
+/**
  * 从手柄或Alt正文拖动开始内部排序，保留当前已选条目组。
  * @param {string} id 起始条目标识。
  * @param {DragEvent} event 当前拖动事件。
@@ -395,7 +410,7 @@ function append(entries) {
       event.stopPropagation()
       beginReorder(entry.id, event)
     }
-    // 文本条目提供编辑与拆分选词；图片和文件保持中性操作。
+    // 文本条目提供编辑与拆分选词；所有条目都可直接互联传输。
     if (entry.type === 'text') {
       const edit = document.createElement('button')
       edit.type = 'button'
@@ -418,6 +433,17 @@ function append(entries) {
       }
       element.append(edit, split)
     }
+    const interconnect = document.createElement('button')
+    interconnect.type = 'button'
+    interconnect.className = 'interconnect-entry'
+    interconnect.textContent = '⇗'
+    interconnect.title = '互联传输'
+    interconnect.setAttribute('aria-label', '互联传输')
+    interconnect.onclick = (event) => {
+      event.stopPropagation()
+      void sendInterconnect(entry.id)
+    }
+    element.append(interconnect)
     const remove = document.createElement('button')
     remove.className = 'delete-entry'
     remove.textContent = '×'

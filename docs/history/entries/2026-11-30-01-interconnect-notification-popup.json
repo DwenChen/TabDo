@@ -1,0 +1,27 @@
+{
+  "id": "2026-11-30-01-interconnect-notification-popup",
+  "date": "2026-11-30",
+  "version": "1.5.16",
+  "summary": "将互联服务与互联传输弹窗改为 TabDo 自绘非抢占式桌面通知，消除 Electron 标题并支持点击直达设置页或传输窗口，并发布 TabDo 1.5.16",
+  "changes": [
+    "新增 src/main/core/interconnect/notificationWindow.ts（InterconnectNotificationWindow），使用带 TabDo 与互联图标的紧凑无边框通知卡片替代 Electron 系统通知，支持明暗主题、鼠标悬停暂停、自动定时关闭及避让右下角传输进度面板。",
+    "新增 resolveNotificationTarget 与显式目标参数：配对请求、服务未启动或无在线设备通知在点击后打开“设置 → 互联服务”；接收完成、传输失败、防火墙等待与重试/定位失败通知在点击后打开“互联传输”面板。",
+    "resources/interconnect-progress-preload.cjs 与 src/main/api/plugin/interconnectIpc.ts 新增互联通知弹窗订阅、点击激活、关闭与悬停暂停通道并校验证书窗口归属。",
+    "WindowManager 新增 showSettingsRoute('Interconnect')（复用或创建独立设置窗口并以 over 类型触发路由跳转）并经 appMain 注入互联服务；InterconnectService 在关闭通知开关或停止服务时同步销毁通知弹窗。",
+    "src/main/index.ts 为未打包开发/源码预览实例隔离 dev AppUserModelId（io.github.dwenchen.tabdo.dev），避免在 Windows 注册表中覆盖正式安装版宿主身份。",
+    "同步更新 package.json、README.md、changelog.md 至 1.5.16，更新 docs/specs/settings-development.md、docs/BUGS.json（BUG-INTERCONNECT-ELECTRON-TOAST）、tests/regressions/suites.json、tests/regressions/README.md（TX-185），新增单测 tests/main/interconnectNotification.test.ts 并扩展 tests/e2e/interconnect.spec.ts。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2044 个文件，66137058 字节，SHA-256 957c1664bf9531c2f1a2fb3a561a309ad100e82fa781b16d0620f6929be93ab6）。",
+    "corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过；本次修改及新增源码/测试文件经 Prettier 与 ESLint 检查零错误零警告。",
+    "node scripts/run-tests.cjs unit 运行 tests/main/interconnectCertificate.test.ts、interconnectProtocol.test.ts、interconnectLink.test.ts、interconnectNotification.test.ts 与 clipboardInterconnectEntry.test.ts 共 5 个文件 27 项全部通过（归档 .artifacts/runs/2026-11-30T01-58-05-644Z-unit）。",
+    "node scripts/run-tests.cjs e2e tests/e2e/interconnect.spec.ts 通过（1 项 53.6 秒，归档 .artifacts/runs/2026-11-30T01-52-20-832Z-e2e），验证配对通知与文件接收通知均展示 TabDo（无 Electron 字样）且点击分别直达“设置 → 互联服务”与“互联传输”面板。",
+    "视觉检查 interconnect-notify-pairing.png 与 interconnect-notify-transfer.png：通知卡片左上角显示 TabDo 与互联图标、右上角含关闭按钮、底部含清晰跳转提示，排版紧凑无溢出；interconnect-transfer-interrupted.png 进度面板展示正常。",
+    "corepack pnpm build:call-ai、设置插件构建、corepack pnpm build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 更新 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件）；清理过期程序回退与已消费暂存后 node scripts/verify-portable-preview.cjs 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。"
+  ],
+  "pending": [
+    "按发布规范，本轮 push 与 Release 前未运行全量回归；Release 后不下载产物做本地校验（除非用户明确要求）。",
+    "尚需在免安装预览或安装版中结合真实 Android 设备或另一台局域网电脑人工体验配对、接收完成通知及点击弹窗后的窗口唤起手感。"
+  ],
+  "preview": "已同步 .local/portable-preview（版本 1.5.16），使用隔离资料并保留既有 258 个配置、历史与插件文件。"
+}

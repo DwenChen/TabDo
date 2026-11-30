@@ -93,6 +93,17 @@ export function registerInterconnectIpc(pluginManager: PluginManager | null): vo
     return interconnectService.syncClipboard(typeof deviceId === 'string' ? deviceId : undefined)
   })
 
+  // 剪贴板条目只提交待发送内容，设备在线状态与文件存在性仍由互联服务校验。
+  ipcMain.handle('internal:interconnect-send-entry', async (event, entry: unknown) => {
+    if (!canUseInternalApi(pluginManager, event)) {
+      return { success: false, error: '无权访问互联服务' }
+    }
+    if (!entry || typeof entry !== 'object') return { success: false, error: '传输内容无效' }
+    return interconnectService.sendEntry(
+      entry as Parameters<typeof interconnectService.sendEntry>[0]
+    )
+  })
+
   ipcMain.handle('internal:interconnect-choose-download-dir', async (event) => {
     if (!canUseInternalApi(pluginManager, event)) {
       return { success: false, error: '无权访问互联服务' }
@@ -142,18 +153,36 @@ export function registerInterconnectIpc(pluginManager: PluginManager | null): vo
     if (typeof transferId !== 'string') return
     void interconnectService.retryTransfer(transferId).then((result) => {
       if (result.success) return
-      interconnectService.notify('互联传输', result.error || '重新发起失败')
+      interconnectService.notify('互联传输', result.error || '重新发起失败', 'panel')
     })
   })
 
   ipcMain.on('interconnect-reveal-file', (_event, transferId: unknown, fileIndex: unknown) => {
     if (typeof transferId !== 'string' || typeof fileIndex !== 'number') return
     const result = interconnectService.revealTransferFile(transferId, fileIndex)
-    if (!result.success) interconnectService.notify('互联传输', result.error || '无法定位文件')
+    if (!result.success) {
+      interconnectService.notify('互联传输', result.error || '无法定位文件', 'panel')
+    }
   })
 
   ipcMain.on('interconnect-choose-device', (_event, deviceId: unknown) => {
     if (typeof deviceId !== 'string' || !deviceId) return
     interconnectService.resolveDeviceChoice(deviceId)
+  })
+
+  // 通知弹窗通道仅接受当前存活通知窗，防止其他页面伪造激活或关闭。
+  ipcMain.on('interconnect-notification-activate', (event) => {
+    if (!interconnectService.isNotificationWindow(event.sender.id)) return
+    interconnectService.activateNotification()
+  })
+
+  ipcMain.on('interconnect-notification-dismiss', (event) => {
+    if (!interconnectService.isNotificationWindow(event.sender.id)) return
+    interconnectService.dismissNotification()
+  })
+
+  ipcMain.on('interconnect-notification-pause', (event, paused: unknown) => {
+    if (!interconnectService.isNotificationWindow(event.sender.id)) return
+    interconnectService.setNotificationPaused(paused === true)
   })
 }

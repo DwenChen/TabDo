@@ -17,9 +17,9 @@
 
 ## 自动化测试文件
 
-共 209 个文件；文件数不等于用例数，通过状态以每轮变更记录为准。
+共 211 个文件；文件数不等于用例数，通过状态以每轮变更记录为准。
 
-### tests/main（134）
+### tests/main（136）
 
 - [tests/main/aiChatEventBatcher.test.ts](../../tests/main/aiChatEventBatcher.test.ts)
 - [tests/main/aiChatTransport.test.ts](../../tests/main/aiChatTransport.test.ts)
@@ -39,6 +39,7 @@
 - [tests/main/callAiService.test.ts](../../tests/main/callAiService.test.ts)
 - [tests/main/callAiWeb.test.ts](../../tests/main/callAiWeb.test.ts)
 - [tests/main/clipboardCategory.test.ts](../../tests/main/clipboardCategory.test.ts)
+- [tests/main/clipboardInterconnectEntry.test.ts](../../tests/main/clipboardInterconnectEntry.test.ts)
 - [tests/main/clipboardSelectionState.test.ts](../../tests/main/clipboardSelectionState.test.ts)
 - [tests/main/clipboardShutdown.test.ts](../../tests/main/clipboardShutdown.test.ts)
 - [tests/main/clipboardTypeDetection.test.ts](../../tests/main/clipboardTypeDetection.test.ts)
@@ -62,6 +63,7 @@
 - [tests/main/idleMemoryReclaimer.test.ts](../../tests/main/idleMemoryReclaimer.test.ts)
 - [tests/main/interconnectCertificate.test.ts](../../tests/main/interconnectCertificate.test.ts)
 - [tests/main/interconnectLink.test.ts](../../tests/main/interconnectLink.test.ts)
+- [tests/main/interconnectNotification.test.ts](../../tests/main/interconnectNotification.test.ts)
 - [tests/main/interconnectProtocol.test.ts](../../tests/main/interconnectProtocol.test.ts)
 - [tests/main/internalPluginDefaults.test.ts](../../tests/main/internalPluginDefaults.test.ts)
 - [tests/main/internalPlugins.test.ts](../../tests/main/internalPlugins.test.ts)
@@ -248,7 +250,7 @@
 - `performance`：12 个单测文件、8 个源码 E2E 文件。
 - `recorder-web`：6 个单测文件、6 个源码 E2E 文件。
 - `tools-expanded`：5 个单测文件、4 个源码 E2E 文件。
-- `clipboard`：4 个单测文件、1 个源码 E2E 文件。
+- `clipboard`：5 个单测文件、1 个源码 E2E 文件。
 - `panel`：2 个单测文件、2 个源码 E2E 文件。
 - `host`：6 个单测文件、3 个源码 E2E 文件。
 - `screenshot`：1 个单测文件、1 个源码 E2E 文件。
@@ -272,7 +274,7 @@
 - `settings-defaults`：7 个单测文件、8 个源码 E2E 文件。
 - `host-services`：3 个单测文件、2 个源码 E2E 文件。
 - `file-locksmith`：1 个单测文件、2 个源码 E2E 文件。
-- `interconnect`：3 个单测文件、1 个源码 E2E 文件。
+- `interconnect`：4 个单测文件、1 个源码 E2E 文件。
 - `tools-catalog`：6 个单测文件、4 个源码 E2E 文件。
 - `overlay-surfaces`：0 个单测文件、1 个源码 E2E 文件。
 - `branding`：1 个单测文件、1 个源码 E2E 文件。
@@ -280,7 +282,7 @@
 - `clipboard-interactions`：5 个单测文件、4 个源码 E2E 文件。
 - `documentation`：1 个单测文件、1 个源码 E2E 文件。
 - `relay-feedback`：0 个单测文件、2 个源码 E2E 文件。
-- `floating-relay`：6 个单测文件、5 个源码 E2E 文件。
+- `floating-relay`：7 个单测文件、5 个源码 E2E 文件。
 - `selection-translation`：3 个单测文件、2 个源码 E2E 文件。
 - `presentation-recorder`：15 个单测文件、8 个源码 E2E 文件。
 - `idle-memory`：6 个单测文件、5 个源码 E2E 文件。

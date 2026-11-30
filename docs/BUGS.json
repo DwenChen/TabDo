@@ -1,5 +1,17 @@
 [
   {
+    "id": "BUG-INTERCONNECT-ELECTRON-TOAST",
+    "title": "互联服务与互联传输通知弹窗左上角显示 Electron，点击后打开 Electron 介绍主页而非设置页或传输窗口",
+    "status": "verified",
+    "cause": "InterconnectService.notify 直接调用 Electron 的系统通知 new Notification({ title, body })，未注册点击事件与跳转目标；同时非安装包、源码预览或 Windows AUMID/ToastActivatorCLSID 与 electron.exe 冲突时，系统托盘/操作中心通知左上角会显示 Electron 并在点击时直接拉起 electron.exe 默认欢迎页。",
+    "fix": "新增 InterconnectNotificationWindow 自绘非抢占式桌面通知弹窗（左上角展示 TabDo 与互联图标、避让传输进度面板并支持悬停暂停与自动销毁），根据通知语义或显式目标在点击后分别直达“设置 → 互联服务”（WindowManager.showSettingsRoute('Interconnect')）或“互联传输”面板；同时在 src/main/index.ts 为未打包开发/预览实例隔离 dev AUMID，避免继续覆盖正式宿主身份。",
+    "cases": [
+      "tests/main/interconnectNotification.test.ts",
+      "tests/e2e/interconnect.spec.ts"
+    ],
+    "coverage": "单测覆盖通知定位避让与点击目标路由；interconnect 源码 E2E 验证配对通知与接收完成通知均展示 TabDo（不含 Electron），截图核对弹窗视觉排版，并实际点击通知验证分别关闭弹窗且跳转到“设置 → 互联服务”与“互联传输”面板。免安装预览中的真实多设备交互保留人工验收。"
+  },
+  {
     "id": "BUG-QR-WINDOW-RESIZE",
     "title": "扫码独立窗口无法自由缩窄拉高，调节高度时触发横向自动展宽且初始尺寸过大",
     "status": "verified",

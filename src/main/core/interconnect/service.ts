@@ -1,4 +1,4 @@
-import { Notification, app, clipboard, dialog, nativeImage, shell, webContents } from 'electron'
+import { app, clipboard, dialog, nativeImage, shell, webContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import dgram from 'node:dgram'
 import fs from 'node:fs'
@@ -54,6 +54,11 @@ import {
   type NetworkPacket
 } from './protocol'
 import { InterconnectDeviceChooser, type InterconnectChoiceDevice } from './deviceChooser'
+import {
+  InterconnectNotificationWindow,
+  resolveNotificationTarget,
+  type InterconnectNotificationTarget
+} from './notificationWindow'
 import { InterconnectProgressWindow } from './progressWindow'
 import { computeBroadcastAddress, isClipboardImage, sanitizeFilename } from './utils'
 
@@ -106,6 +111,18 @@ interface IncomingFileRequest {
   open: boolean
 }
 
+/** 剪贴板或悬浮中转条目提交给互联服务的发送载荷。 */
+export interface InterconnectSendEntry {
+  /** 内容类型。 */
+  type: 'text' | 'image' | 'file'
+  /** 文本正文，仅 type 为 text 时使用。 */
+  text?: string
+  /** 图片绝对路径，仅 type 为 image 时使用。 */
+  imagePath?: string
+  /** 文件绝对路径集合，仅 type 为 file 时使用。 */
+  files?: string[]
+}
+
 /**
  * 读取并校验剪贴板事件的最小字段。
  * @param item 宿主剪贴板采集结果。
@@ -141,6 +158,8 @@ function listBroadcastAddresses(): string[] {
   return [...result]
 }
 
+export { resolveNotificationTarget }
+
 /**
  * 互联服务：局域网发现、配对、剪贴板同步与文件传输。
  *
@@ -161,6 +180,14 @@ class InterconnectService {
   private pairTimers = new Map<string, NodeJS.Timeout>()
   private progressWindow = new InterconnectProgressWindow()
   private deviceChooser = new InterconnectDeviceChooser()
+  private openSettingsHandler: (() => void | Promise<void>) | null = null
+  private notificationWindow = new InterconnectNotificationWindow(
+    (target) => {
+      if (target === 'settings') void this.openSettingsHandler?.()
+      else this.showPanel()
+    },
+    () => this.progressWindow.getVisibleBounds()
+  )
   private started = false
   private initialized = false
   private applyingRemoteClipboard = false
@@ -226,6 +253,16 @@ class InterconnectService {
     this.tcpPort = 0
     this.progressWindow.dispose()
     this.deviceChooser.dispose()
+    this.notificationWindow.dispose()
+  }
+
+  /**
+   * 注册通知点击跳转到“设置 → 互联服务”时的宿主回调。
+   * @param handler 打开设置页互联服务栏的回调。
+   * @returns 无返回值。
+   */
+  public setOpenSettingsHandler(handler: () => void | Promise<void>): void {
+    this.openSettingsHandler = handler
   }
 
   /**
@@ -284,6 +321,8 @@ class InterconnectService {
     } else if (nameChanged && this.started) {
       this.broadcastDiscovery()
     }
+    // 用户关闭通知开关时同步清理仍在展示的通知弹窗。
+    if (!next.notifications) this.notificationWindow.dispose()
     this.emitState()
     return this.getState()
   }
@@ -511,6 +550,61 @@ class InterconnectService {
     if (!files.length) return { success: false, error: '没有可发送的文件' }
     void this.runSendTransfer(record, files)
     return { success: true, deviceId: record.id }
+  }
+
+  /**
+   * 发送剪贴板或悬浮中转中的单条内容，不改变本机当前剪贴板。
+   * @param entry 条目载荷：文本、稳定图片路径或文件路径集合。
+   * @returns 启动结果；文件传输在后台继续，多设备时先等待用户选择。
+   */
+  public async sendEntry(entry: InterconnectSendEntry): Promise<{
+    success: boolean
+    error?: string
+    deviceId?: string
+    deviceName?: string
+    canceled?: boolean
+  }> {
+    if (!this.started) return { success: false, error: '互联服务未启动，请先在设置中启用' }
+    const type = entry?.type
+    if (type !== 'text' && type !== 'image' && type !== 'file')
+      return { success: false, error: '不支持的传输内容' }
+    await this.refreshDevices(1200)
+
+    if (type === 'text') {
+      const text = typeof entry.text === 'string' ? entry.text : ''
+      if (!text) return { success: false, error: '没有可发送的文本' }
+      const record = this.pickTargetDevice()
+      if (!record)
+        return { success: false, error: '没有已配对的在线设备，请先在“设置 → 互联服务”配对' }
+      if (!this.sendClipboardText(record, text))
+        return { success: false, error: '对方不支持剪贴板同步' }
+      return { success: true, deviceId: record.id, deviceName: record.name }
+    }
+
+    const files =
+      type === 'image'
+        ? typeof entry.imagePath === 'string'
+          ? [entry.imagePath]
+          : []
+        : Array.isArray(entry.files)
+          ? entry.files
+          : []
+    // 只接受绝对路径，避免页面拼出相对路径后被解析到意外位置。
+    const paths = files.filter(
+      (file): file is string => typeof file === 'string' && path.isAbsolute(file)
+    )
+    if (!paths.length) return { success: false, error: '没有可发送的文件' }
+
+    const choice = await this.chooseTransferTarget('选择接收设备')
+    if (!choice.target) {
+      return choice.canceled
+        ? { success: false, canceled: true }
+        : { success: false, error: '没有已配对且支持文件传输的在线设备' }
+    }
+    const result = await this.sendFiles(paths, choice.target.id)
+    return result.success
+      ? { ...result, deviceName: choice.target.name }
+      : { success: false, error: result.error }
   }
 
   /**
@@ -980,7 +1074,7 @@ class InterconnectService {
         this.acceptPairing(record.id)
         return
       }
-      this.notify('互联服务', `${record.name} 请求配对，请在“设置 → 互联服务”确认`)
+      this.notify('互联服务', `${record.name} 请求配对，请在“设置 → 互联服务”确认`, 'settings')
       const timer = setTimeout(() => {
         record.pendingPair = false
         this.pairTimers.delete(record.id)
@@ -1225,7 +1319,7 @@ class InterconnectService {
       transfer.speed = 0
       transfer.updatedAt = Date.now()
       this.publishTransfers()
-      this.notify('互联传输', `已接收 ${path.basename(destination)}`)
+      this.notify('互联传输', `已接收 ${path.basename(destination)}`, 'panel')
       if (request.open) await shell.openPath(destination)
     } catch (error) {
       console.warn('[Interconnect] 接收文件失败:', (error as Error).message)
@@ -1233,7 +1327,7 @@ class InterconnectService {
       transfer.error = (error as Error).message
       this.finishTransferFile(transfer, 0, 'error')
       this.publishTransfers()
-      this.notify('互联传输失败', transfer.error)
+      this.notify('互联传输失败', transfer.error, 'panel')
     }
   }
 
@@ -1429,7 +1523,11 @@ class InterconnectService {
   ): Promise<void> {
     if (!this.identity) return Promise.reject(new Error('互联服务尚未初始化'))
     if (!record.link?.isAlive()) return Promise.reject(new Error('设备链路已断开'))
-    const notify = (title: string, message: string): void => this.notify(title, message)
+    const notify = (
+      title: string,
+      message: string,
+      target?: InterconnectNotificationTarget
+    ): void => this.notify(title, message, target)
     const size = fs.statSync(filePath).size
     if (size === 0) {
       const sent = record.link.send(packetType, body, { payloadSize: 0 })
@@ -1545,7 +1643,8 @@ class InterconnectService {
           if (settled || accepted) return
           notify(
             '互联传输',
-            `正在等待 ${record.name} 连接；首次传输请在防火墙提示中允许 TabDo 访问专用网络`
+            `正在等待 ${record.name} 连接；首次传输请在防火墙提示中允许 TabDo 访问专用网络`,
+            'panel'
           )
         }, PAYLOAD_WAIT_HINT)
       })
@@ -1868,14 +1967,49 @@ class InterconnectService {
   }
 
   /**
-   * 显示互联传输相关的系统通知，用户关闭通知开关时静默跳过。
+   * 显示互联传输相关的桌面通知弹窗，用户关闭通知开关时静默跳过。
    * @param title 标题。
    * @param body 正文。
+   * @param target 点击通知后跳转的界面（settings 为设置页互联服务，panel 为互联传输窗口）。
    * @returns 无返回值。
    */
-  public notify(title: string, body: string): void {
+  public notify(title: string, body: string, target?: InterconnectNotificationTarget): void {
     if (this.config && this.config.notifications === false) return
-    if (Notification.isSupported()) new Notification({ title, body }).show()
+    this.notificationWindow.show(title, body, resolveNotificationTarget(title, body, target))
+  }
+
+  /**
+   * 响应用户点击互联通知正文，关闭弹窗并跳转到对应界面。
+   * @returns 无返回值。
+   */
+  public activateNotification(): void {
+    this.notificationWindow.activate()
+  }
+
+  /**
+   * 关闭当前展示的互联通知弹窗。
+   * @returns 无返回值。
+   */
+  public dismissNotification(): void {
+    this.notificationWindow.dispose()
+  }
+
+  /**
+   * 更新互联通知弹窗的悬停暂停状态。
+   * @param paused true 时暂停自动关闭，false 时恢复倒计时。
+   * @returns 无返回值。
+   */
+  public setNotificationPaused(paused: boolean): void {
+    this.notificationWindow.setPaused(paused)
+  }
+
+  /**
+   * 判断 IPC 调用是否来自当前互联通知弹窗。
+   * @param senderId 发送者 WebContents 标识。
+   * @returns 来自当前存活通知弹窗时返回 true。
+   */
+  public isNotificationWindow(senderId: number): boolean {
+    return this.notificationWindow.owns(senderId)
   }
 
   /**

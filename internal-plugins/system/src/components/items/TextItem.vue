@@ -43,6 +43,7 @@ const emit = defineEmits([
   'float-text',
   'split-words',
   'edit',
+  'interconnect',
   'favorite'
 ])
 </script>
@@ -118,6 +119,15 @@ const emit = defineEmits([
       >
         悬浮中转
       </button>
+      <button
+        class="float-btn interconnect-btn"
+        title="互联传输"
+        aria-label="互联传输"
+        @click.stop="emit('interconnect')"
+        @dblclick.stop
+      >
+        ⇗
+      </button>
       <FavoriteQuickButton v-if="!isFavoriteTab" @favorite="emit('favorite')" />
     </div>
   </div>
@@ -137,6 +147,11 @@ const emit = defineEmits([
 }
 .float-btn:hover {
   background: var(--bg-accent-light);
+}
+.interconnect-btn {
+  padding: 4px 5px;
+  font-size: 14px;
+  line-height: 1.2;
 }
 .content-code :deep(.hljs-keyword),
 .content-code :deep(.hljs-selector-tag) {

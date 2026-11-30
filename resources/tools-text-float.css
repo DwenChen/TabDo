@@ -161,7 +161,8 @@ main {
 .delete-entry,
 .reorder-handle,
 .split-entry,
-.edit-entry {
+.edit-entry,
+.interconnect-entry {
   border: 0;
   padding: 0 3px;
   background: transparent;
@@ -179,8 +180,13 @@ main {
   font-size: 14px;
   line-height: 1.2;
 }
+.interconnect-entry {
+  font-size: 15px;
+  line-height: 1.2;
+}
 .split-entry:hover,
-.edit-entry:hover {
+.edit-entry:hover,
+.interconnect-entry:hover {
   color: var(--accent);
   opacity: 1;
 }

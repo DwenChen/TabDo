@@ -1,0 +1,30 @@
+{
+  "id": "2026-11-29-05-clipboard-image-actions-and-interconnect-entry",
+  "date": "2026-11-29",
+  "summary": "统一剪贴板图像条目的操作按钮样式，并为剪贴板与悬浮中转条目增加互联传输快捷按钮",
+  "changes": [
+    "剪贴板图像条目的“悬浮固定”“标记图片”“悬浮中转”从图片下方有边框按钮移到条目右下角，与文本条目一样使用无边框文字按钮，并保持收藏星标在末位。",
+    "剪贴板文本、图片和文件条目右下角新增 ⇗“互联传输”按钮；新增 buildInterconnectEntry 将条目收敛为文本、单张图片或文件集合，过滤已删除文件与文件夹，不改变本机当前剪贴板。",
+    "互联服务新增 sendEntry 与 internal:interconnect-send-entry：文本走一次剪贴板同步，图片和文件走文件传输；多台可接收设备先让用户选择，路径与文件存在性由主进程校验。",
+    "悬浮中转每条新增 ⇗“互联传输”按钮；图片先复制到互联临时目录再发送，关闭中转窗口不会删除正在发送的源文件。",
+    "同步更新本地教程、使用指南、悬浮内容规范、工具清单、设置规范、README 与回归清单。"
+  ],
+  "checks": [
+    "改动前执行 pnpm backup，生成 .backup/project_latest.tar.gz（2042 个文件，66134337 字节，createdAt 2026-11-29T14:38:21.347Z）。",
+    "pnpm typecheck:node 与 pnpm typecheck:web 均通过；修改和新增加的文件经 Prettier 格式化后 ESLint 零错误零警告（resources 下脚本按仓库规则忽略）。",
+    "新增 tests/main/clipboardInterconnectEntry.test.ts 覆盖文本、单图、多图、缺失文件与文件夹过滤；clipboard 与 floating-relay 回归组共 9 个单测文件通过。",
+    "pnpm build:call-ai、设置插件、pnpm build:tools 与 electron-vite build 均通过。",
+    "首次运行 clipboard-interactions 失败：新增文字按钮使短条目操作行换行，条目中心的点击命中“编辑”并打开编辑框；改为紧凑 ⇗ 图标后重跑通过，归档 .artifacts/runs/2026-11-29T15-35-54-593Z-e2e。",
+    "floating-relay 源码 E2E 通过，覆盖条目排序、编辑、拆分选词与按钮邻接关系，归档 .artifacts/runs/2026-11-29T15-48-24-974Z-e2e。",
+    "视觉检查 clipboard-mixed-images.png：图像条目右下角显示“悬浮固定 标记图片 悬浮中转 ⇗ ☆”，与文本条目的无边框按钮一致且单行排列，无横向溢出。",
+    "视觉检查 text-float.png：悬浮中转条目右侧依次为 ✎ ✂ ⇗ ⠿ ×，文本、图片和文件条目均可见互联传输图标，未遮挡正文。",
+    "pnpm docs:check 通过（47 个文档、312 个本地链接、16 章 79 步）；pnpm maintain 生成 2 个索引文件，pnpm maintain:check 通过。",
+    "pnpm preview:sync 更新 .local/portable-preview（版本 1.5.15，保留 258 个既有资料与插件文件，2146 个程序文件逐文件核验）；pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。",
+    "按项目空间规范移除两份更早的预览程序回退载荷，仅保留最近一次 update-1795967412582 与全部 preservation.json 收据。"
+  ],
+  "pending": [
+    "尚未使用真实 KDE Connect Android 设备验证剪贴板条目和悬浮中转条目的端到端发送、多设备选择与失败提示。",
+    "互联服务未启动或没有已配对在线设备时的行内提示需在免安装预览中人工确认。"
+  ],
+  "preview": "已同步 .local/portable-preview，使用隔离资料并保留既有 258 个配置、历史与插件文件；未 push、未触发云端构建、未发布 release、未重置预览资料。"
+}

@@ -6,7 +6,12 @@ import {
   FULL_INSTALL_RELEASE_URL
 } from './runtimeCompatibility'
 
-if (process.platform === 'win32') app.setAppUserModelId('io.github.dwenchen.tabdo')
+// 仅正式打包产物使用正式 AUMID，避免源码预览或自动化测试在 Windows 注册表覆盖宿主身份。
+if (process.platform === 'win32') {
+  app.setAppUserModelId(
+    app.isPackaged ? 'io.github.dwenchen.tabdo' : 'io.github.dwenchen.tabdo.dev'
+  )
+}
 
 const gotTheLock = app.requestSingleInstanceLock()
 const runtimeCompatibility = checkRuntimeCompatibility({

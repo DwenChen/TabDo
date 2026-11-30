@@ -95,6 +95,7 @@
       "tests/main/clipboardCategory.test.ts",
       "tests/main/clipboardTypeDetection.test.ts",
       "tests/main/clipboardSelectionState.test.ts",
+      "tests/main/clipboardInterconnectEntry.test.ts",
       "tests/main/clipboardWriteContentApi.test.ts"
     ],
     "e2e": ["tests/e2e/tools-clipboard.spec.ts"]
@@ -313,7 +314,8 @@
     "unit": [
       "tests/main/interconnectCertificate.test.ts",
       "tests/main/interconnectProtocol.test.ts",
-      "tests/main/interconnectLink.test.ts"
+      "tests/main/interconnectLink.test.ts",
+      "tests/main/interconnectNotification.test.ts"
     ],
     "e2e": ["tests/e2e/interconnect.spec.ts"]
   },
@@ -390,6 +392,7 @@
       "tests/main/temporaryResidencyApi.test.ts",
       "tests/main/windowMaterialDefaults.test.ts",
       "tests/main/clipboardWriteContentApi.test.ts",
+      "tests/main/clipboardInterconnectEntry.test.ts",
       "tests/main/floatingPointer.test.ts",
       "tests/main/clipboardSelectionState.test.ts",
       "tests/main/wordSegments.test.ts"

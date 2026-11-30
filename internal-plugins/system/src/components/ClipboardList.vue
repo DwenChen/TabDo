@@ -37,6 +37,7 @@ const emit = defineEmits([
   'transfer-error',
   'annotate-image',
   'edit',
+  'interconnect',
   'favorite'
 ])
 
@@ -408,6 +409,7 @@ onBeforeUnmount(resetDragState)
         @float-text="emit('float-text', item)"
         @split-words="emit('split-words', item)"
         @edit="emit('edit', item, index)"
+        @interconnect="emit('interconnect', item)"
         @favorite="emit('favorite', item)"
       />
       <ImageItem
@@ -418,6 +420,7 @@ onBeforeUnmount(resetDragState)
         @float-image="emit('float-image', item, $event)"
         @annotate-image="emit('annotate-image', item, $event)"
         @relay="emit('relay', item)"
+        @interconnect="emit('interconnect', item)"
         @favorite="emit('favorite', item)"
       />
       <FileItem
@@ -428,6 +431,7 @@ onBeforeUnmount(resetDragState)
         @toggle-expand="emit('toggle-expand', item.id)"
         @delete-favorite="emit('delete-favorite', index)"
         @relay="emit('relay', item)"
+        @interconnect="emit('interconnect', item)"
         @favorite="emit('favorite', item)"
       />
     </div>

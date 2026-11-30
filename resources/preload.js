@@ -1586,6 +1586,13 @@ window.tabdo = {
       await electron.ipcRenderer.invoke('internal:interconnect-accept-pairing', deviceId),
     interconnectSyncClipboard: async (deviceId) =>
       await electron.ipcRenderer.invoke('internal:interconnect-sync-clipboard', deviceId),
+    /**
+     * 发送剪贴板或悬浮中转中的单条内容。
+     * @param {object} entry 包含 type 与 text、imagePath 或 files 的载荷。
+     * @returns {Promise<object>} 启动结果；文件传输在后台继续。
+     */
+    interconnectSendEntry: async (entry) =>
+      await electron.ipcRenderer.invoke('internal:interconnect-send-entry', entry),
     interconnectChooseDownloadDir: async () =>
       await electron.ipcRenderer.invoke('internal:interconnect-choose-download-dir'),
     interconnectOpenDownloadDir: async () =>

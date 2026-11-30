@@ -13,7 +13,7 @@ import * as terminalLauncher from '../../utils/terminalLauncher'
 import { ColorPicker } from '../../core/native/index.js'
 import { getExplorerFolderPathFromWindow } from '../../utils/common'
 import { applyToolsWindowIdentity, getToolsWindowIcon } from '../../core/toolsWindowIdentity'
-import interconnectService from '../../core/interconnect/service'
+import interconnectService, { resolveNotificationTarget } from '../../core/interconnect/service'
 import { openWordPicker } from '../../core/wordPicker'
 
 interface SystemCommandContext {
@@ -286,7 +286,14 @@ async function handleInterconnectTransfer(ctx: SystemCommandContext, param?: any
   const result = await interconnectService.transferFromInput(param)
   if (!result.success) {
     // 用户在设备选择窗口取消时不算失败，不弹错误通知。
-    if (!result.canceled) interconnectService.notify('互联传输', result.error || '传输失败')
+    if (!result.canceled) {
+      const message = result.error || '传输失败'
+      interconnectService.notify(
+        '互联传输',
+        message,
+        resolveNotificationTarget('互联传输', message)
+      )
+    }
     return result
   }
   ctx.mainWindow?.webContents.send('app-launched')

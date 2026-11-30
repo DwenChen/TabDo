@@ -201,6 +201,10 @@ app.whenReady().then(async () => {
     pluginManager.init(mainWindow)
     // 托盘右键“互联传输”打开宿主级传输面板，不经过插件。
     windowManager.setInterconnectPanelHandler(() => interconnectService.showPanel())
+    // 点击配对等服务通知时直接打开设置页“互联服务”栏。
+    interconnectService.setOpenSettingsHandler(() =>
+      windowManager.showSettingsRoute('Interconnect')
+    )
     if (!isE2ETest) {
       // 首次应用列表准备完成后再初始化应用目录监听器，避免启动时与应用扫描抢占磁盘 I/O。
       appsAPI.setAfterFirstAppsReadyCallback(() => {

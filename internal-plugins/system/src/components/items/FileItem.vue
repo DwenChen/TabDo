@@ -8,7 +8,7 @@ defineProps({
   isFavoriteTab: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay', 'favorite'])
+const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay', 'interconnect', 'favorite'])
 </script>
 
 <template>
@@ -237,6 +237,15 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay', 'favorite
         ✕
       </button>
       <span class="meta-count">{{ item.preview || `${item.fileCount} 个项目` }}</span>
+      <button
+        class="float-btn interconnect-btn"
+        title="互联传输"
+        aria-label="互联传输"
+        @click.stop="emit('interconnect')"
+        @dblclick.stop
+      >
+        ⇗
+      </button>
       <FavoriteQuickButton v-if="!isFavoriteTab" @favorite="emit('favorite')" />
     </div>
   </div>
@@ -405,5 +414,27 @@ const emit = defineEmits(['toggle-expand', 'delete-favorite', 'relay', 'favorite
 
 .meta-count {
   color: var(--text-secondary);
+}
+
+.float-btn {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--primary-color);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.float-btn:hover {
+  background: var(--bg-accent-light);
+}
+
+.interconnect-btn {
+  padding: 4px 5px;
+  font-size: 14px;
+  line-height: 1.2;
 }
 </style>

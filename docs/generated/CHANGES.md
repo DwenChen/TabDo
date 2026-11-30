@@ -2,6 +2,46 @@
 
 > 自动生成；结构化台账见 [CHANGES.json](../CHANGES.json)，分轮原始记录在 [entries](../history/entries/)。
 
+## 2026-11-30 · 将互联服务与互联传输弹窗改为 TabDo 自绘非抢占式桌面通知，消除 Electron 标题并支持点击直达设置页或传输窗口，并发布 TabDo 1.5.16
+
+记录：[2026-11-30-01-interconnect-notification-popup](../../docs/history/entries/2026-11-30-01-interconnect-notification-popup.json)；版本：1.5.16。
+
+- 新增 src/main/core/interconnect/notificationWindow.ts（InterconnectNotificationWindow），使用带 TabDo 与互联图标的紧凑无边框通知卡片替代 Electron 系统通知，支持明暗主题、鼠标悬停暂停、自动定时关闭及避让右下角传输进度面板。
+- 新增 resolveNotificationTarget 与显式目标参数：配对请求、服务未启动或无在线设备通知在点击后打开“设置 → 互联服务”；接收完成、传输失败、防火墙等待与重试/定位失败通知在点击后打开“互联传输”面板。
+- resources/interconnect-progress-preload.cjs 与 src/main/api/plugin/interconnectIpc.ts 新增互联通知弹窗订阅、点击激活、关闭与悬停暂停通道并校验证书窗口归属。
+- WindowManager 新增 showSettingsRoute('Interconnect')（复用或创建独立设置窗口并以 over 类型触发路由跳转）并经 appMain 注入互联服务；InterconnectService 在关闭通知开关或停止服务时同步销毁通知弹窗。
+- src/main/index.ts 为未打包开发/源码预览实例隔离 dev AppUserModelId（io.github.dwenchen.tabdo.dev），避免在 Windows 注册表中覆盖正式安装版宿主身份。
+- 同步更新 package.json、README.md、changelog.md 至 1.5.16，更新 docs/specs/settings-development.md、docs/BUGS.json（BUG-INTERCONNECT-ELECTRON-TOAST）、tests/regressions/suites.json、tests/regressions/README.md（TX-185），新增单测 tests/main/interconnectNotification.test.ts 并扩展 tests/e2e/interconnect.spec.ts。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2044 个文件，66137058 字节，SHA-256 957c1664bf9531c2f1a2fb3a561a309ad100e82fa781b16d0620f6929be93ab6）。
+- 验证：corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过；本次修改及新增源码/测试文件经 Prettier 与 ESLint 检查零错误零警告。
+- 验证：node scripts/run-tests.cjs unit 运行 tests/main/interconnectCertificate.test.ts、interconnectProtocol.test.ts、interconnectLink.test.ts、interconnectNotification.test.ts 与 clipboardInterconnectEntry.test.ts 共 5 个文件 27 项全部通过（归档 .artifacts/runs/2026-11-30T01-58-05-644Z-unit）。
+- 验证：node scripts/run-tests.cjs e2e tests/e2e/interconnect.spec.ts 通过（1 项 53.6 秒，归档 .artifacts/runs/2026-11-30T01-52-20-832Z-e2e），验证配对通知与文件接收通知均展示 TabDo（无 Electron 字样）且点击分别直达“设置 → 互联服务”与“互联传输”面板。
+- 验证：视觉检查 interconnect-notify-pairing.png 与 interconnect-notify-transfer.png：通知卡片左上角显示 TabDo 与互联图标、右上角含关闭按钮、底部含清晰跳转提示，排版紧凑无溢出；interconnect-transfer-interrupted.png 进度面板展示正常。
+- 验证：corepack pnpm build:call-ai、设置插件构建、corepack pnpm build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 更新 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件）；清理过期程序回退与已消费暂存后 node scripts/verify-portable-preview.cjs 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。
+
+## 2026-11-29 · 统一剪贴板图像条目的操作按钮样式，并为剪贴板与悬浮中转条目增加互联传输快捷按钮
+
+记录：[2026-11-29-05-clipboard-image-actions-and-interconnect-entry](../../docs/history/entries/2026-11-29-05-clipboard-image-actions-and-interconnect-entry.json)；版本：未发布。
+
+- 剪贴板图像条目的“悬浮固定”“标记图片”“悬浮中转”从图片下方有边框按钮移到条目右下角，与文本条目一样使用无边框文字按钮，并保持收藏星标在末位。
+- 剪贴板文本、图片和文件条目右下角新增 ⇗“互联传输”按钮；新增 buildInterconnectEntry 将条目收敛为文本、单张图片或文件集合，过滤已删除文件与文件夹，不改变本机当前剪贴板。
+- 互联服务新增 sendEntry 与 internal:interconnect-send-entry：文本走一次剪贴板同步，图片和文件走文件传输；多台可接收设备先让用户选择，路径与文件存在性由主进程校验。
+- 悬浮中转每条新增 ⇗“互联传输”按钮；图片先复制到互联临时目录再发送，关闭中转窗口不会删除正在发送的源文件。
+- 同步更新本地教程、使用指南、悬浮内容规范、工具清单、设置规范、README 与回归清单。
+
+- 验证：改动前执行 pnpm backup，生成 .backup/project_latest.tar.gz（2042 个文件，66134337 字节，createdAt 2026-11-29T14:38:21.347Z）。
+- 验证：pnpm typecheck:node 与 pnpm typecheck:web 均通过；修改和新增加的文件经 Prettier 格式化后 ESLint 零错误零警告（resources 下脚本按仓库规则忽略）。
+- 验证：新增 tests/main/clipboardInterconnectEntry.test.ts 覆盖文本、单图、多图、缺失文件与文件夹过滤；clipboard 与 floating-relay 回归组共 9 个单测文件通过。
+- 验证：pnpm build:call-ai、设置插件、pnpm build:tools 与 electron-vite build 均通过。
+- 验证：首次运行 clipboard-interactions 失败：新增文字按钮使短条目操作行换行，条目中心的点击命中“编辑”并打开编辑框；改为紧凑 ⇗ 图标后重跑通过，归档 .artifacts/runs/2026-11-29T15-35-54-593Z-e2e。
+- 验证：floating-relay 源码 E2E 通过，覆盖条目排序、编辑、拆分选词与按钮邻接关系，归档 .artifacts/runs/2026-11-29T15-48-24-974Z-e2e。
+- 验证：视觉检查 clipboard-mixed-images.png：图像条目右下角显示“悬浮固定 标记图片 悬浮中转 ⇗ ☆”，与文本条目的无边框按钮一致且单行排列，无横向溢出。
+- 验证：视觉检查 text-float.png：悬浮中转条目右侧依次为 ✎ ✂ ⇗ ⠿ ×，文本、图片和文件条目均可见互联传输图标，未遮挡正文。
+- 验证：pnpm docs:check 通过（47 个文档、312 个本地链接、16 章 79 步）；pnpm maintain 生成 2 个索引文件，pnpm maintain:check 通过。
+- 验证：pnpm preview:sync 更新 .local/portable-preview（版本 1.5.15，保留 258 个既有资料与插件文件，2146 个程序文件逐文件核验）；pnpm test:preview:resources 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。
+- 验证：按项目空间规范移除两份更早的预览程序回退载荷，仅保留最近一次 update-1795967412582 与全部 preservation.json 收据。
+
 ## 2026-11-29 · 按工程维护规范完成仓库结构与文档体系整改，更新推送与发布验证策略，并发布 TabDo 1.5.15
 
 记录：[maintenance-spec-docs-and-release-1.5.15](../../docs/history/entries/2026-11-29-04-maintenance-spec-docs-and-release-1.5.15.json)；版本：1.5.15。
