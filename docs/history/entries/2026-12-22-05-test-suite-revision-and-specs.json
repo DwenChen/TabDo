@@ -1,0 +1,26 @@
+{
+  "id": "2026-12-22-05-test-suite-revision-and-specs",
+  "date": "2026-12-22",
+  "version": null,
+  "summary": "基于当前所有已有改动修订测试集，移除陈旧断言与过时夹具，并将测试集同步更新与清理要求写入仓库规范",
+  "changes": [
+    "清理 tests/e2e/media-batch.spec.ts 尾部已废弃的旧 Vue 录屏配置页断言（.source、.countdown-options 3–9 秒、窗口录制/全屏录制标签页、.window-sources-box、旧录屏设置弹窗及 Emoji/RGB 键盘断言），改为注释指向现行替代覆盖 tests/e2e/recorder-overlay.spec.ts 与 tests/e2e/tools-recorder-web.spec.ts；同时补齐冷启动阶段 .plugin-host 与首次工具视图（15178）就绪的 20s 轮询超时，消除冷启动抖动。",
+    "修订 tests/renderer/toolFeatureGroups.test.ts，移除已删除的 screen-recorder-region（区域录屏）夹具，改用当前真实存在的录屏分组（screen-recorder-stop 在前、screen-recorder 在后），继续验证主入口图标优先覆盖与筛选/第三方隔离行为。",
+    "修订 tests/main/interconnectNotification.test.ts，将已取消弹窗的“已接收 photo.png”夹具替换为现行仍会触发面板路由的“已发送 photo.png”并补充说明注释。",
+    "同步更新 tests/regressions/README.md：修订 TX-41（移除倒计时取消描述，补注不再打开已移除的 recorder-countdown.html）、TX-48（更新为统一自动感知选区浮层、MP4/GIF、清晰度与紧凑预览裁剪窗，并登记 media-preview-ux.spec.ts 覆盖）与 TX-51（对齐当前 docs/specs/tools-catalog.md 的 42 功能码、16 分类、31 普通入口口径）。",
+    "将测试集同步更新与陈旧断言清理要求写入规范：更新 AGENTS.md（“测试与校验边界”）、docs/Maintenance.md（标准维护流程第 3 步）与 tests/README.md（新增“测试集修订与清理规范”小节）。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2057 个文件，66234558 字节，SHA-256 45ae95c6c718162d9761548f95ea581e9658a2de3b9cf03a551b9e78ac1f20f0）。",
+    "全量检索 tests/ 确认已无 presentation-picker、presentation-area、presentationAreaSelection、框选区域录制、cropWindowsAreaVideo、RecorderSettings、RecorderIcon、screen-recorder-region 或旧倒计时选项残留；tools-recorder-web.spec.ts 第 325 行保留了针对 recorder-countdown.html 未打开的有效反向回归断言。",
+    "corepack pnpm exec prettier --check 与 eslint --no-cache --max-warnings=0 检查所有改动文件均通过。",
+    "受影响单测通过：tests/renderer/toolFeatureGroups.test.ts（2/2）与 tests/main/interconnectNotification.test.ts（合计首轮 2 文件 8/8 通过，调整图标顺序后复测 toolFeatureGroups.test.ts 2/2 通过）。",
+    "受影响源码 E2E 通过：tests/e2e/media-batch.spec.ts（1 passed, 1.1m；归档 .artifacts/runs/2026-12-22T15-22-09-501Z-e2e），完整覆盖图片/视频批处理、手动裁剪、主题与取消清理；前两次因冷启动 5s 默认超时在等待 .plugin-host 与首次 15178 工具视图处超时，补齐 20s 轮询超时后通过。",
+    "收尾执行 corepack pnpm maintain、corepack pnpm docs:check、corepack pnpm maintain:check 与 git diff --check（结果见当轮收尾命令）。"
+  ],
+  "pending": [
+    "本轮仅修订测试与规范文档，未修改任何运行时代码或随包资源，无需重新构建或同步免安装预览；.local/portable-preview/ 维持上一轮 update-1797951823818 同步状态。",
+    "按仓库规范未运行未受影响模块的全量回归（全量 pnpm test / 全量 pnpm test:e2e）。"
+  ],
+  "preview": "未修改运行时代码或随包资源，免安装预览维持上一轮已核验状态（版本 1.5.16，保留 345 个既有配置与插件文件，回退目录 update-1797951823818/previous-resources）。"
+}

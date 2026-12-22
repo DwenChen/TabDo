@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; media-src file: data: blob:"
+    />
+    <title>制作MP4</title>
+    <style>
+      :root {
+        --bg: #181818;
+        --canvas: #101010;
+        --surface: #202020;
+        --track: #262626;
+        --range: rgba(255, 255, 255, 0.24);
+        --mask: rgba(0, 0, 0, 0.56);
+        --text: #f3f5f4;
+        --muted: #98a19c;
+        --accent: #7ec28b;
+        --accent-strong: #34d399;
+        --grip: #1b241d;
+        --hover: rgba(255, 255, 255, 0.08);
+        --danger-hover: #e81123;
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          13px/1.4 system-ui,
+          'Microsoft YaHei',
+          sans-serif;
+        user-select: none;
+      }
+      .app {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+      }
+      .titlebar {
+        height: 38px;
+        flex: none;
+        display: grid;
+        grid-template-columns: 120px 1fr 120px;
+        align-items: center;
+        background: var(--bg);
+        -webkit-app-region: drag;
+      }
+      .title {
+        grid-column: 2;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: 0.2px;
+        color: var(--text);
+      }
+      .win-controls {
+        grid-column: 3;
+        justify-self: end;
+        display: flex;
+        height: 100%;
+        -webkit-app-region: no-drag;
+      }
+      .win-btn {
+        width: 40px;
+        height: 100%;
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .win-btn:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+      .win-btn.close:hover {
+        background: var(--danger-hover);
+        color: #ffffff;
+      }
+      .win-btn svg {
+        width: 13px;
+        height: 13px;
+        stroke: currentColor;
+        stroke-width: 1.4;
+        fill: none;
+      }
+      .stage {
+        flex: 1;
+        min-height: 0;
+        background: var(--canvas);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        overflow: hidden;
+      }
+      #player {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
+        cursor: pointer;
+      }
+      .toast {
+        position: absolute;
+        bottom: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: rgba(18, 22, 20, 0.88);
+        color: #f4f7f5;
+        font-size: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        pointer-events: none;
+      }
+      .timeline-wrap {
+        height: 52px;
+        flex: none;
+        display: flex;
+        align-items: center;
+        padding: 0 28px;
+        background: var(--bg);
+      }
+      .timeline {
+        position: relative;
+        width: 100%;
+        height: 26px;
+        border-radius: 4px;
+        background: var(--track);
+        cursor: pointer;
+        touch-action: none;
+      }
+      .mask {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: var(--mask);
+        pointer-events: none;
+      }
+      .range {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        background: var(--range);
+        pointer-events: none;
+      }
+      .handle {
+        position: absolute;
+        top: -2px;
+        bottom: -2px;
+        width: 12px;
+        border-radius: 3px;
+        background: var(--accent);
+        cursor: ew-resize;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        z-index: 3;
+      }
+      .handle::before,
+      .handle::after {
+        content: '';
+        width: 1.5px;
+        height: 11px;
+        border-radius: 1px;
+        background: var(--grip);
+      }
+      .handle:hover,
+      .handle.active {
+        filter: brightness(1.08);
+      }
+      .playhead {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 4px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: var(--accent);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.28);
+        cursor: ew-resize;
+        z-index: 4;
+      }
+      .controls {
+        height: 48px;
+        flex: none;
+        padding: 0 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: var(--bg);
+      }
+      .left,
+      .right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .icon-btn {
+        width: 34px;
+        height: 34px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text);
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+      }
+      .icon-btn:hover {
+        background: var(--hover);
+      }
+      .icon-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .icon-btn:focus-visible,
+      .win-btn:focus-visible {
+        outline: 2px solid var(--accent-strong);
+        outline-offset: 1px;
+      }
+      .icon-btn svg {
+        width: 19px;
+        height: 19px;
+        stroke: currentColor;
+        stroke-width: 1.7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        fill: none;
+      }
+      #play-btn svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+        stroke: none;
+      }
+      .timer {
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.2px;
+      }
+      .timer .total {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="titlebar">
+        <span class="title" id="window-title">制作MP4</span>
+        <div class="win-controls">
+          <button class="win-btn" id="btn-min" type="button" aria-label="最小化">
+            <svg viewBox="0 0 12 12"><path d="M2 6h8" /></svg>
+          </button>
+          <button class="win-btn" id="btn-max" type="button" aria-label="最大化">
+            <svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1" /></svg>
+          </button>
+          <button class="win-btn close" id="btn-close" type="button" aria-label="关闭">
+            <svg viewBox="0 0 12 12"><path d="M2.2 2.2 9.8 9.8M9.8 2.2 2.2 9.8" /></svg>
+          </button>
+        </div>
+      </header>
+      <main class="stage">
+        <video id="player" playsinline preload="metadata"></video>
+        <div id="toast" class="toast" role="status" hidden></div>
+      </main>
+      <section class="timeline-wrap" aria-label="视频裁剪时间轴">
+        <div class="timeline" id="timeline">
+          <div class="mask" id="mask-left"></div>
+          <div class="mask" id="mask-right"></div>
+          <div class="range" id="range"></div>
+          <div class="handle" id="handle-start" role="slider" aria-label="裁剪起点" tabindex="0"></div>
+          <div class="handle" id="handle-end" role="slider" aria-label="裁剪终点" tabindex="0"></div>
+          <div class="playhead" id="playhead" role="slider" aria-label="播放位置" tabindex="0"></div>
+        </div>
+      </section>
+      <footer class="controls">
+        <div class="left">
+          <button class="icon-btn" id="play-btn" type="button" aria-label="播放或暂停">
+            <svg id="play-icon" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z" /></svg>
+          </button>
+          <div class="timer">
+            <span id="time-current">00:00</span>
+            <span class="total"> / <span id="time-total">00:00</span></span>
+          </div>
+        </div>
+        <div class="right">
+          <button
+            class="icon-btn"
+            id="btn-reveal"
+            type="button"
+            title="导出并打开所在文件夹"
+            aria-label="导出并打开所在文件夹"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M14 5l7 6-7 6v-4c-5.5 0-8.8 1.5-11 6 .7-6.5 4.2-10 11-10V5z" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="btn-save"
+            type="button"
+            title="保存到输出目录"
+            aria-label="保存到输出目录"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19h14" />
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="btn-copy"
+            type="button"
+            title="导出并复制文件"
+            aria-label="导出并复制文件"
+          >
+            <svg viewBox="0 0 24 24">
+              <rect x="9" y="9" width="11" height="11" rx="2.5" />
+              <path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" />
+            </svg>
+          </button>
+        </div>
+      </footer>
+    </div>
+    <script src="recorder-preview.js"></script>
+  </body>
+</html>

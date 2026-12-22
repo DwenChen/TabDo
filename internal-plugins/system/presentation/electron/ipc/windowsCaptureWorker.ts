@@ -1,4 +1,7 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { app } from '@tabdo/presentation-electron'
 
 // 保留原版 HWND 前后层级、DWM 可见边界与 DPI 规则；只复用当前操作链的原生查询进程。
 const SCRIPT = `
@@ -93,7 +96,18 @@ export async function releaseWindowsCaptureWorker(): Promise<void> {
 }
 
 /**
- * 查询当前 Windows 窗口；同一操作链只编译一次原生接口，空闲后立即退役。
+ * 解析随包或开发环境的轻量原生窗口枚举程序路径。
+ * @returns `resources/win-window-enum.exe` 的绝对路径。
+ */
+function resolveWindowEnumExePath(): string {
+  const base = app.isPackaged
+    ? path.join(process.resourcesPath, 'app.asar.unpacked')
+    : app.getAppPath()
+  return path.join(base, 'resources', 'win-window-enum.exe')
+}
+
+/**
+ * 查询当前 Windows 窗口；优先直接调用无常驻的 `win-window-enum.exe`（约 95ms），缺失时回退 PowerShell。
  * @param command 原版窗口层级、边界或前置操作。
  * @param windowId 需要操作的 HWND，列表查询时省略。
  * @returns 对应原生查询结果。
@@ -103,6 +117,25 @@ export function queryWindowsCapture(
   command: 'list' | 'bounds' | 'front',
   windowId = 0
 ): Promise<any> {
+  const exePath = resolveWindowEnumExePath()
+  if (fs.existsSync(exePath)) {
+    const args = command === 'list' ? ['list'] : [command, String(windowId)]
+    return new Promise((resolve, reject) => {
+      execFile(
+        exePath,
+        args,
+        { timeout: 3000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+        (error, stdout) => {
+          if (error) return reject(error)
+          try {
+            resolve(JSON.parse(stdout.trim() || 'null'))
+          } catch (parseError) {
+            reject(parseError)
+          }
+        }
+      )
+    })
+  }
   clearTimeout(idle)
   if (!worker) {
     output = ''

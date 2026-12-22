@@ -231,39 +231,24 @@ test('web quick open config, matched text/image, native recorder output and clea
     await expect
       .poll(() => app.evaluate(() => (globalThis as any).__quickLinks))
       .toContain('https://www.bing.com/search?q=matched%20%26%20%E4%B8%AD%E6%96%87')
-    tools = await launch('screen-recorder')
-    await expect(tools.locator('.source').first()).toBeVisible({ timeout: 20000 })
-    await expect(tools.getByLabel('显示鼠标')).toBeChecked()
-    // 子组件按当前标签页正文高度收紧，窗口页不再沿用全屏倒计时的固定高度。
-    const screenHeight = await tools.evaluate(() => innerHeight)
-    expect(screenHeight).toBeGreaterThan(300)
-    expect(screenHeight).toBeLessThan(420)
-    await tools.getByRole('tab', { name: '窗口录制', exact: true }).click()
-    await expect.poll(() => tools.evaluate(() => innerHeight)).toBeLessThan(screenHeight - 40)
-    await tools.getByRole('tab', { name: '全屏录制', exact: true }).click()
-    await expect(tools.locator('.source').first()).toBeVisible({ timeout: 20000 })
-    await capture(tools, 'screen-recorder.png')
-    const output = path.join(temporary, 'fixture-recording.mp4')
-    // 捕获本测试创建的纯色窗口，避免录入用户桌面；真实走原生录制和 MP4 封装。
-    const fixtureSource = await app.evaluate(
-      async ({ BrowserWindow, desktopCapturer, dialog, shell }) => {
+    // 捕获本测试创建的纯色窗口，验证一体化自动感知框选、GIF 格式切换、无倒计时启动与预览裁剪导出。
+    const fixtureInfo = await app.evaluate(
+      async ({ BrowserWindow, dialog, shell, app }, directory) => {
         shell.showItemInFolder = (file) => {
           ;(globalThis as any).__recordRevealed = file
         }
         const fixture = new BrowserWindow({
+          x: 120,
+          y: 120,
           width: 640,
           height: 400,
           title: 'Recorder Synthetic Fixture',
+          alwaysOnTop: true,
           webPreferences: { nodeIntegration: false }
         })
         await fixture.loadURL(
           'data:text/html,<title>Recorder Synthetic Fixture</title><body style="margin:0;background:%23059669;color:white;font:32px sans-serif">TabDo recorder fixture</body>'
         )
-        const sources = await desktopCapturer.getSources({
-          types: ['window'],
-          thumbnailSize: { width: 0, height: 0 }
-        })
-        // 原版录屏直接写入设置目录，若意外出现保存对话框立即使测试失败。
         dialog.showSaveDialog = async () => {
           throw new Error('Unexpected save dialog')
         }
@@ -280,24 +265,65 @@ test('web quick open config, matched text/image, native recorder output and clea
           }
           return child
         }
+        const lmdb = process.mainModule!.require(
+          app.getAppPath() + '/src/main/core/lmdb/lmdbInstance.ts'
+        ).default
+        const { getPluginDataPrefix } = process.mainModule!.require(
+          app.getAppPath() + '/src/shared/pluginRuntimeNamespace.ts'
+        )
+        const docId = `${getPluginDataPrefix('system')}recorder-preferences`
+        const existing = lmdb.get(docId)
+        lmdb.put({
+          _id: docId,
+          ...(existing ? { _rev: existing._rev } : {}),
+          value: {
+            outputDirectory: directory,
+            format: 'mp4',
+            quality: 'standard'
+          }
+        })
         ;(globalThis as any).__recordFixture = fixture
-        return sources.find((source) => source.name === 'Recorder Synthetic Fixture')!.id
+        return fixture.getBounds()
       },
-      output
+      temporary
     )
-    await tools.evaluate(
-      ({ source, directory }) => {
-        const bridge = (window as any).toolsRecorder,
-          original = bridge.start
-        bridge.start = (options, signal) =>
-          original(
-            { ...options, mode: 'window', source, countdown: 0, outputDirectory: directory },
-            signal
-          )
-      },
-      { source: fixtureSource, directory: temporary }
+    const output = path.join(temporary, 'fixture-recording.gif')
+    await main.evaluate(
+      async ({ plugin }) =>
+        window.tabdo.launch({ path: plugin!.path, type: 'plugin', featureCode: 'screen-recorder' }),
+      { plugin }
     )
-    await tools.getByRole('button', { name: '开始录制', exact: true }).click()
+    await expect
+      .poll(() =>
+        app
+          .context()
+          .pages()
+          .some((page) => page.url().includes('recorder-region.html'))
+      )
+      .toBe(true)
+    const selection = app
+      .context()
+      .pages()
+      .find((page) => page.url().includes('recorder-region.html'))!
+    // 移动鼠标到测试窗口上，自动感知窗口并框选其边界。
+    await selection.mouse.move(fixtureInfo.x + 80, fixtureInfo.y + 80)
+    await expect(selection.locator('#target-label')).toContainText('Recorder Synthetic Fixture')
+    await selection.mouse.click(fixtureInfo.x + 80, fixtureInfo.y + 80)
+    await selection.getByRole('button', { name: 'GIF', exact: true }).click()
+    await selection.getByRole('button', { name: '高清', exact: true }).click()
+    await selection
+      .getByRole('button', { name: '开始录制', exact: true })
+      .click()
+      .catch((error) => {
+        if (!selection.isClosed()) throw error
+      })
+    // 无倒计时，直接进入独立控制条。
+    expect(
+      app
+        .context()
+        .pages()
+        .some((page) => page.url().includes('recorder-countdown.html'))
+    ).toBe(false)
     await expect
       .poll(() =>
         app
@@ -310,7 +336,6 @@ test('web quick open config, matched text/image, native recorder output and clea
       .context()
       .pages()
       .find((page) => page.url().includes('recorder-control.html'))!
-    // 真实录制控制条必须有任务栏入口及原生图标，不依赖已经退出的录屏页面。
     const controlId = await app.evaluate(
       ({ BrowserWindow }) =>
         BrowserWindow.getAllWindows().find((window) =>
@@ -323,21 +348,46 @@ test('web quick open config, matched text/image, native recorder output and clea
     if (process.platform === 'win32')
       expect(controlIdentity.nativeIcons.some((icon) => icon.sent && icon.present)).toBe(true)
     await expect(control.locator('#status')).toHaveText(/00:0[2-9]/, { timeout: 20000 })
-    await expect.poll(() => tools.isClosed()).toBe(true)
     const workerPids = await app.evaluate(() => (globalThis as any).__recorderPids)
     expect(workerPids).toHaveLength(2)
     await control.getByRole('button', { name: '停止', exact: true }).click()
     await expect.poll(() => control.isClosed(), { timeout: 20000 }).toBe(true)
+    // 停止后自动打开“制作GIF”预览窗口，保存后产出有效 GIF89a 文件。
+    await expect
+      .poll(
+        () =>
+          app
+            .context()
+            .pages()
+            .some((page) => page.url().includes('recorder-preview.html')),
+        { timeout: 20000 }
+      )
+      .toBe(true)
+    const preview = app
+      .context()
+      .pages()
+      .find((page) => page.url().includes('recorder-preview.html'))!
+    await expect(preview.locator('#window-title')).toHaveText('制作GIF')
+    await preview.screenshot({ path: testInfo.outputPath('recorder-preview-gif.png') })
+    await preview.getByRole('button', { name: '保存到输出目录', exact: true }).click()
+    await expect
+      .poll(
+        async () => (await fs.readdir(temporary)).filter((file) => file.endsWith('.gif')).length,
+        {
+          timeout: 60000
+        }
+      )
+      .toBe(1)
     const recordings = (await fs.readdir(temporary)).filter(
-      (file) => file.startsWith('录屏助手_') && file.endsWith('.mp4')
+      (file) => file.startsWith('录屏助手_') && file.endsWith('.gif')
     )
     expect(recordings).toHaveLength(1)
     await fs.rename(path.join(temporary, recordings[0]), output)
     const bytes = await fs.readFile(output)
-    expect(bytes.length).toBeGreaterThan(1000)
-    expect(bytes.subarray(4, 8).toString()).toBe('ftyp')
-    expect(bytes.includes(Buffer.from('moov'))).toBe(true)
-    expect(bytes.includes(Buffer.from('mdat'))).toBe(true)
+    expect(bytes.length).toBeGreaterThan(500)
+    expect(['GIF89a', 'GIF87a']).toContain(bytes.subarray(0, 6).toString('ascii'))
+    await preview.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect.poll(() => preview.isClosed(), { timeout: 10000 }).toBe(true)
     await expect
       .poll(() =>
         app.evaluate(
@@ -357,44 +407,12 @@ test('web quick open config, matched text/image, native recorder output and clea
     await app.evaluate(() => {
       ;(globalThis as any).__recordFixture.destroy()
     })
-    // 完成后可以立即再进入，且没有上次会话继续录制。
-    tools = await launch('screen-recorder')
-    await expect(tools.locator('.source').first()).toBeVisible()
-    await expect(tools.getByRole('status')).toHaveCount(0)
-    await tools.evaluate((directory) => {
-      const bridge = (window as any).toolsRecorder,
-        original = bridge.start
-      bridge.start = (options, signal) =>
-        original({ ...options, countdown: 5, outputDirectory: directory }, signal)
-    }, temporary)
-    await tools.getByRole('button', { name: '开始录制', exact: true }).click()
-    await expect
-      .poll(() =>
-        app
-          .context()
-          .pages()
-          .some((page) => page.url().includes('recorder-countdown.html'))
-      )
-      .toBe(true)
-    const countdown = app
-      .context()
-      .pages()
-      .find((page) => page.url().includes('recorder-countdown.html'))!
-    await expect(countdown.locator('#number')).toHaveText(/[1-5]/)
-    await app.evaluate(({ app }) => {
-      const { createRequire } = process.mainModule!.require('node:module')
-      const { uIOhook, UiohookKey } = createRequire(app.getAppPath() + '/package.json')(
-        'uiohook-napi'
-      )
-      uIOhook.keyTap(UiohookKey.Escape)
-    })
-    await expect.poll(() => countdown.isClosed() && tools.isClosed()).toBe(true)
-    expect(await fs.readFile(output)).toEqual(bytes)
-    expect(await app.evaluate(() => (globalThis as any).__recorderPids)).toHaveLength(2)
-    // 区域入口取消后不启动工作进程，也不遗留选择窗口或旧工具页面。
-    tools = await launch('screen-recorder')
-    await expect(tools.locator('.source').first()).toBeVisible()
-    await tools.getByRole('tab', { name: '区域录制', exact: true }).click()
+    // 重新进入直接显示一体选区，按 Esc 取消不启动工作进程。
+    await main.evaluate(
+      async ({ plugin }) =>
+        window.tabdo.launch({ path: plugin!.path, type: 'plugin', featureCode: 'screen-recorder' }),
+      { plugin }
+    )
     await expect
       .poll(() =>
         app
@@ -403,17 +421,14 @@ test('web quick open config, matched text/image, native recorder output and clea
           .some((page) => page.url().includes('recorder-region.html'))
       )
       .toBe(true)
-    const selection = app
+    const secondSelection = app
       .context()
       .pages()
       .find((page) => page.url().includes('recorder-region.html'))!
-    // 区域入口先保持待选，不预置默认选区；Esc 直接取消。
-    await expect(selection.getByText('拖动鼠标选择录制区域 · Esc 取消')).toBeVisible()
-    await expect(selection.getByRole('button', { name: '开始录制', exact: true })).toBeDisabled()
-    await selection.keyboard.press('Escape').catch((error) => {
-      if (!selection.isClosed()) throw error
+    await secondSelection.keyboard.press('Escape').catch((error) => {
+      if (!secondSelection.isClosed()) throw error
     })
-    await expect.poll(() => selection.isClosed() && tools.isClosed()).toBe(true)
+    await expect.poll(() => secondSelection.isClosed()).toBe(true)
     expect(await app.evaluate(() => (globalThis as any).__recorderPids)).toHaveLength(2)
   } finally {
     await fs.writeFile(testInfo.outputPath('recorder-web.log'), logs.join(''))

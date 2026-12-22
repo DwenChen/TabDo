@@ -157,7 +157,7 @@ function schedule() {
   timer = setTimeout(() => void search(), 250)
 }
 /**
- * 立即停止媒体预览并使在途读取失效。
+ * 立即停止媒体与 PDF 预览并使在途读取失效。
  * @returns 无返回值。
  */
 function clearPreview() {
@@ -166,6 +166,10 @@ function clearPreview() {
     media.pause()
     media.removeAttribute('src')
     media.load()
+  })
+  // 切换或卸载时清空 iframe，促使 Chromium 尽快回收内置 PDF 查看器资源。
+  document.querySelectorAll('.search-preview iframe').forEach((frame) => {
+    frame.src = 'about:blank'
   })
   preview.value = null
   previewError.value = ''
@@ -261,6 +265,9 @@ async function dispose() {
   checkedPaths.value.clear()
   items.value = []
   clearPreview()
+  if (!window.toolsLifecycle.signal.aborted) {
+    void window.tabdo.enableTemporaryResident?.(false).catch(() => {})
+  }
   await window.toolsFiles.stopSearch()
 }
 /**
@@ -592,6 +599,8 @@ function focusSearch() {
 window.toolsLifecycle.addCleanup(dispose)
 onUnmounted(dispose)
 onMounted(async () => {
+  // 仅声明支持宿主右上角临时常驻开关，不主动开启或持久化。
+  void window.tabdo.enableTemporaryResident?.(true)
   window.addEventListener('pointerdown', dismissMenu, true)
   window.addEventListener('blur', closeMenu)
   window.addEventListener('resize', closeMenu)
@@ -599,6 +608,8 @@ onMounted(async () => {
     if (!disposed) shellWidth.value = entries[0].contentRect.width
   })
   observer.observe(shell.value)
+  // 首轮查询与宿主子输入框配置并行发起，缩短首次打开结果等待耗时。
+  const initialSearch = search()
   await window.tabdo.setSubInput(
     ({ text }) => {
       if (!disposed) {
@@ -611,7 +622,7 @@ onMounted(async () => {
   )
   if (disposed) return
   if (query.value) await window.tabdo.setSubInputValue(query.value)
-  if (!disposed) void search()
+  await initialSearch
 })
 </script>
 <template>
@@ -750,11 +761,45 @@ onMounted(async () => {
           </div>
           <p v-if="previewError" class="preview-message">{{ previewError }}</p>
           <p v-else-if="!preview" class="preview-message">正在读取预览…</p>
-          <div v-else class="preview-content">
+          <div
+            v-else
+            class="preview-content"
+            :class="{
+              'is-pdf': preview.type === 'pdf',
+              'is-table': preview.type === 'table'
+            }"
+          >
             <p class="preview-meta">
+              <span v-if="preview.docKind" class="preview-kind">{{ preview.docKind }}</span>
               {{ fileSize(preview) }} · {{ new Date(preview.modified).toLocaleString() }}
             </p>
+            <p v-if="preview.notice" class="preview-notice">{{ preview.notice }}</p>
             <img v-if="preview.type === 'image'" :src="preview.content" :alt="preview.name" />
+            <iframe
+              v-else-if="preview.type === 'pdf'"
+              :src="preview.content"
+              class="preview-pdf"
+              title="PDF 文档预览"
+            ></iframe>
+            <div v-else-if="preview.type === 'document'" class="preview-document">
+              {{ preview.content || '未提取到可显示的文本内容。' }}
+            </div>
+            <div v-else-if="preview.type === 'table'" class="preview-table-wrap">
+              <table class="preview-table">
+                <tbody>
+                  <tr v-for="(row, rowIndex) in preview.rows" :key="rowIndex">
+                    <component
+                      :is="rowIndex === 0 ? 'th' : 'td'"
+                      v-for="(cell, colIndex) in row"
+                      :key="colIndex"
+                    >
+                      {{ cell }}
+                    </component>
+                  </tr>
+                </tbody>
+              </table>
+              <p v-if="!preview.rows?.length" class="preview-empty-note">当前表格为空。</p>
+            </div>
             <pre v-else-if="preview.type === 'text'">{{ preview.content }}</pre>
             <video
               v-else-if="preview.type === 'video'"
@@ -835,13 +880,13 @@ onMounted(async () => {
       @keydown.stop="menuKeydown"
     >
       <button
-        v-for="action in resultActions"
-        :key="action.id"
+        v-for="menuAction in resultActions"
+        :key="menuAction.id"
         type="button"
         role="menuitem"
-        @click="runResultAction(action.id)"
+        @click="runResultAction(menuAction.id)"
       >
-        {{ action.label }}
+        {{ menuAction.label }}
       </button>
     </div>
     <SettingsDrawer
@@ -1526,8 +1571,11 @@ onMounted(async () => {
   z-index: 10;
 }
 .search-preview {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  overflow: auto;
+  min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--border-color);
   background: var(--bg-surface);
 }
@@ -1623,6 +1671,7 @@ onMounted(async () => {
   opacity: 0.7;
 }
 .preview-heading {
+  flex: none;
   padding: 14px;
   border-bottom: 1px solid var(--border-color);
   overflow-wrap: anywhere;
@@ -1636,13 +1685,130 @@ onMounted(async () => {
 }
 .preview-content,
 .preview-message {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
   padding: 14px;
   overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 .preview-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   color: var(--text-secondary);
   font-size: 11px;
-  margin: 0 0 14px;
+  margin: 0 0 12px;
+}
+.preview-kind {
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated, var(--bg-surface));
+  color: var(--text-primary);
+  font-size: 10px;
+  font-weight: 600;
+}
+.preview-notice {
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated, var(--bg-surface));
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.preview-content.is-pdf,
+.preview-content.is-table {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.preview-content.is-table > .preview-meta,
+.preview-content.is-table > .preview-notice,
+.preview-content.is-table > p,
+.preview-content.is-pdf > .preview-meta,
+.preview-content.is-pdf > .preview-notice {
+  flex: none;
+}
+.preview-pdf {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: #fff;
+}
+.preview-document {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+.preview-table-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.6) rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+}
+.preview-table-wrap::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+.preview-table-wrap::-webkit-scrollbar-track {
+  background: rgba(148, 163, 184, 0.14);
+}
+.preview-table-wrap::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.62);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.preview-table-wrap::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.85);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.preview-table-wrap::-webkit-scrollbar-corner {
+  background: rgba(148, 163, 184, 0.14);
+}
+.preview-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  user-select: text;
+}
+.preview-table th,
+.preview-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border-color);
+  border-right: 1px solid var(--border-color);
+  text-align: left;
+  white-space: nowrap;
+  min-width: 72px;
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-elevated, var(--bg-surface));
+  font-weight: 600;
+}
+.preview-empty-note {
+  padding: 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 .preview-content img,
 .preview-content audio,

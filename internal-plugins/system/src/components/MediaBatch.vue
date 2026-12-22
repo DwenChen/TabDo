@@ -47,7 +47,11 @@ const state = reactive({}),
   showOriginal = ref(false),
   previewTime = ref(0),
   playerFailed = ref(false),
-  player = ref(null)
+  player = ref(null),
+  isDraggingCrop = ref(false),
+  trimPreviewActive = ref(false),
+  lastPreviewFile = ref('')
+let syncFromPlayback = false
 const videoUrl = computed(() =>
   active.value ? window.toolsProvider.fileUrl(active.value.path) : ''
 )
@@ -94,42 +98,110 @@ const cropping = computed(() => mode.value === 'crop')
 const spatialVideo = computed(() =>
   ['crop', 'resize', 'rotate', 'flip', 'watermark'].includes(mode.value)
 )
+const trimMode = computed(
+  () => props.media === 'video' && ['cut', 'gif', 'audio'].includes(mode.value)
+)
+const trimEndTime = computed(() => {
+  const dur = Number(active.value?.duration || 0)
+  if (!(dur > 0)) return 0
+  const start = Math.max(0, Math.min(dur, Number(parameters.value.start || 0)))
+  const raw = Number(parameters.value.duration)
+  return Number.isFinite(raw) && raw > 0 ? Math.min(dur, start + raw) : dur
+})
+const trimRangeStyle = computed(() => {
+  const dur = Number(active.value?.duration || 0)
+  if (!(dur > 0)) return { left: '0%', width: '0%' }
+  const start = Math.max(0, Math.min(dur, Number(parameters.value.start || 0)))
+  const end = Math.max(start, trimEndTime.value)
+  return {
+    left: `${(start / dur) * 100}%`,
+    width: `${Math.max(0.5, ((end - start) / dur) * 100)}%`
+  }
+})
+const cropDimensionsText = computed(() => {
+  if (!active.value?.width || !active.value?.height || !parameters.value.region) return ''
+  const r = parameters.value.region
+  const w = Math.max(1, Math.round(r.width * active.value.width))
+  const h = Math.max(1, Math.round(r.height * active.value.height))
+  return `${w} × ${h} px`
+})
+const cropBoxStyle = computed(() => {
+  if (!active.value?.width || !active.value?.height) return {}
+  const ratio = active.value.width / active.value.height
+  return {
+    width: `min(100%, ${Math.round(Math.max(150, Math.min(480, 175 * ratio)))}px)`,
+    aspectRatio: `${active.value.width} / ${active.value.height}`
+  }
+})
+/**
+ * 安排防抖后的后台效果预览；保留上一帧画面避免参数微调时闪烁回原图。
+ * @param {number} [delay] 防抖延迟毫秒数。
+ * @returns {void} 无返回值。
+ */
+function schedulePreview(delay = 250) {
+  clearTimeout(previewTimer)
+  previewVersion++
+  previewController?.abort()
+  previewError.value = ''
+  if (lastPreviewFile.value !== active.value?.path) {
+    effectPreview.value = null
+    lastPreviewFile.value = active.value?.path || ''
+  }
+  if (sourcePath !== active.value?.path) {
+    manualPreview.value = ''
+    sourcePath = ''
+  }
+  if (active.value && !active.value.error && !busy.value && !isDraggingCrop.value) {
+    previewTimer = setTimeout(() => {
+      void preview(active.value.path, true)
+    }, delay)
+  }
+}
 watch(
   [
     mode,
     () => active.value?.path,
     () => items.value.length,
     () => JSON.stringify(parameters.value),
-    previewTime,
     playerFailed,
     busy
   ],
-  () => {
-    clearTimeout(previewTimer)
-    previewVersion++
-    previewController?.abort()
-    effectPreview.value = null
-    previewError.value = ''
-    if (sourcePath !== active.value?.path) {
-      manualPreview.value = ''
-      sourcePath = ''
-    }
-    if (active.value && !active.value.error && !busy.value)
-      previewTimer = setTimeout(() => {
-        void preview(active.value.path, true)
-      }, 250)
-  }
+  () => schedulePreview(250)
 )
-watch([cropping, () => active.value?.path], () => {
+watch(previewTime, () => {
+  // 原生播放器正常播放推进时间轴时，不反复中断或重启后台 FFmpeg 帧预览。
+  if (syncFromPlayback) return
+  if (props.media === 'video' && (spatialVideo.value || playerFailed.value)) {
+    schedulePreview(200)
+  }
+})
+watch([cropping, () => active.value?.path], ([isCrop, nextPath], [, prevPath]) => {
   dragStart = null
-  if (cropping.value && active.value?.width) applyCropRatio(parameters.value.cropRatio || '自由')
-  previewTime.value = 0
+  isDraggingCrop.value = false
+  if (isCrop && active.value?.width) applyCropRatio(parameters.value.cropRatio || '自由')
+  // 仅在切换视频文件时重置播放时间，同文件切换模式保留用户已定位的画面帧。
+  if (nextPath !== prevPath) {
+    previewTime.value = 0
+    trimPreviewActive.value = false
+  }
 })
 watch(
   () => active.value?.path,
   () => {
     playerFailed.value = false
+    lastPreviewFile.value = ''
+    effectPreview.value = null
   }
+)
+watch(
+  [() => mode.value, () => parameters.value.speed, player],
+  () => {
+    // 直接写入 playbackRate 属性，确保播放过程中倍速实时生效。
+    if (!player.value) return
+    const nextRate = mode.value === 'speed' ? Number(parameters.value.speed) || 1 : 1
+    player.value.playbackRate = Math.max(0.1, Math.min(16, nextRate))
+  },
+  { flush: 'post' }
 )
 watch([mode, () => JSON.stringify(parameters.value)], () => {
   if (!busy.value) message.value = ''
@@ -182,7 +254,59 @@ function applyCropRatio(ratio) {
  * @returns {void} 无返回值。
  */
 function seekPreview() {
+  trimPreviewActive.value = false
   if (player.value) player.value.currentTime = Number(previewTime.value)
+}
+/**
+ * 同步原生播放器当前进度到时间轴，并在选区试播时到达终点自动暂停。
+ * @returns {void} 无返回值。
+ */
+function onVideoTimeUpdate() {
+  if (!player.value) return
+  const current = player.value.currentTime
+  syncFromPlayback = true
+  previewTime.value = Math.max(0, Number(current.toFixed(2)))
+  if (trimPreviewActive.value && current >= trimEndTime.value - 0.02) {
+    player.value.pause()
+    trimPreviewActive.value = false
+  }
+  queueMicrotask(() => {
+    syncFromPlayback = false
+  })
+}
+/**
+ * 微调当前视频查看时间，方便精确逐段定位起止帧。
+ * @param {number} delta 增减秒数。
+ * @returns {void} 无返回值。
+ */
+function stepPreviewTime(delta) {
+  const max = Math.max(0, Number(active.value?.duration || 0) - 0.01)
+  previewTime.value = +Math.max(0, Math.min(max, Number(previewTime.value) + delta)).toFixed(2)
+  seekPreview()
+}
+/**
+ * 从当前选区起点试播至终点，仅适用于原生播放器可用的视频模式。
+ * @returns {void} 无返回值。
+ */
+function playTrimRange() {
+  if (!player.value || !active.value?.duration) return
+  const start = Math.max(0, Number(parameters.value.start || 0))
+  trimPreviewActive.value = true
+  player.value.currentTime = start
+  previewTime.value = +start.toFixed(2)
+  void player.value.play().catch(() => {
+    trimPreviewActive.value = false
+  })
+}
+/**
+ * 重置视频截取区间为完整视频。
+ * @returns {void} 无返回值。
+ */
+function resetTrimRange() {
+  trimPreviewActive.value = false
+  parameters.value.start = 0
+  parameters.value.duration = ''
+  message.value = ''
 }
 /**
  * 以当前播放位置设置截取起点或终点，并保留有效时间区间。
@@ -190,21 +314,75 @@ function seekPreview() {
  * @returns {void} 无返回值。
  */
 function markTime(end = false) {
+  if (!active.value?.duration) return
   const time = Math.min(
     active.value.duration - 0.01,
-    player.value?.currentTime ?? Number(previewTime.value)
+    Math.max(0, player.value?.currentTime ?? Number(previewTime.value))
   )
   const p = parameters.value
-  if (end && time <= Number(p.start || 0)) {
+  const oldStart = Math.max(0, Number(p.start || 0))
+  const oldDuration = Number(p.duration)
+  if (end && time <= oldStart) {
     message.value = '终点需要晚于起点'
     return
   }
-  if (end) p.duration = +(time - Number(p.start || 0)).toFixed(2)
-  else {
-    p.start = +time.toFixed(2)
-    p.duration = ''
+  if (end) {
+    p.duration = +(time - oldStart).toFixed(2)
+  } else {
+    const nextStart = +time.toFixed(2)
+    // 已有终点且新起点仍早于原终点时保留终点，缩短调整操作步骤。
+    if (Number.isFinite(oldDuration) && oldDuration > 0 && nextStart < oldStart + oldDuration) {
+      p.duration = +(oldStart + oldDuration - nextStart).toFixed(2)
+    } else {
+      p.duration = ''
+    }
+    p.start = nextStart
   }
   message.value = ''
+}
+/**
+ * 关闭大图或大视频查看器，并同步清空媒体元素资源。
+ * @returns {void} 无返回值。
+ */
+function closeViewer() {
+  document.querySelectorAll('.media-viewer video').forEach((video) => {
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+  })
+  viewer.value = null
+}
+/**
+ * 处理组件内 Esc 快捷键，优先关闭预览弹窗与输出设置面板。
+ * @param {KeyboardEvent} event 键盘事件。
+ * @returns {void} 无返回值。
+ */
+function onKeydown(event) {
+  if (event.key !== 'Escape') return
+  if (viewer.value) {
+    event.preventDefault()
+    closeViewer()
+  } else if (settings.value) {
+    event.preventDefault()
+    settings.value = false
+  }
+}
+/**
+ * 计算输出文件相对原文件大小的增减百分比标签。
+ * @param {object} item 队列文件记录。
+ * @returns {string} 简短大小变化描述。
+ */
+function formatResultSummary(item) {
+  if (!item?.result) return ''
+  const size = Number(item.result.size)
+  if (!(size > 0)) return ''
+  const base = Number(item.size)
+  const label =
+    size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(2)} MB` : `${(size / 1024).toFixed(1)} KB`
+  if (!(base > 0)) return ` · ${label}`
+  const diff = Math.round(((size - base) / base) * 100)
+  if (diff === 0) return ` · ${label}`
+  return ` · ${label} (${diff > 0 ? '+' : ''}${diff}%)`
 }
 
 /**
@@ -234,6 +412,7 @@ async function preview(file, manual = false) {
     await previous
     if (disposed || cancellation.signal.aborted) return
     if (props.media === 'video' && !manual) {
+      player.value?.pause()
       viewer.value = { url: window.toolsProvider.fileUrl(file), title: file, video: true }
       return
     }
@@ -563,14 +742,17 @@ function coversWholeImage(region) {
   return region.x <= 0.001 && region.y <= 0.001 && region.width >= 0.999 && region.height >= 0.999
 }
 /**
- * 结束裁剪拖动。
+ * 结束裁剪拖动并立即刷新一次后端预览结果。
  * @returns {void} 无返回值。
  */
 function cropUp() {
+  if (!dragStart) return
   dragStart = null
+  isDraggingCrop.value = false
+  if (active.value && !busy.value) schedulePreview(80)
 }
 /**
- * 记录裁剪框选、移动或四角调整的相对坐标起点。
+ * 记录裁剪框选、移动或八方向手柄调整的相对坐标起点。
  * @param {PointerEvent} event 指针事件。
  * @returns {void} 无返回值。
  */
@@ -580,6 +762,7 @@ function cropDown(event) {
   event.preventDefault()
   const rect = event.currentTarget.getBoundingClientRect()
   const r = parameters.value.region || { x: 0, y: 0, width: 1, height: 1 }
+  isDraggingCrop.value = true
   dragStart = {
     x: (event.clientX - rect.left) / rect.width,
     y: (event.clientY - rect.top) / rect.height,
@@ -592,7 +775,7 @@ function cropDown(event) {
   event.currentTarget.setPointerCapture(event.pointerId)
 }
 /**
- * 把可见选择框同步为有界相对矩形，固定比例在原图像素空间计算。
+ * 把可见选择框同步为有界相对矩形，支持八方向调整并在边缘严格约束比例不越界。
  * @param {PointerEvent} event 移动事件。
  * @returns {void} 无返回值。
  */
@@ -615,10 +798,29 @@ function cropMove(event) {
     }
     return
   }
+  const minW = 1 / active.value.width
+  const minH = 1 / active.value.height
+  // 单边手柄只变动对应轴，另一轴保持原值以方便精确微调。
+  if (handle === 'n' || handle === 's') {
+    const top = handle === 'n' ? Math.min(r.y + r.height - minH, endY) : r.y
+    const bottom = handle === 's' ? Math.max(r.y + minH, endY) : r.y + r.height
+    p.region = { x: r.x, y: top, width: r.width, height: bottom - top }
+    return
+  }
+  if (handle === 'w' || handle === 'e') {
+    const left = handle === 'w' ? Math.min(r.x + r.width - minW, endX) : r.x
+    const right = handle === 'e' ? Math.max(r.x + minW, endX) : r.x + r.width
+    p.region = { x: left, y: r.y, width: right - left, height: r.height }
+    return
+  }
   const originX = handle === 'draw' ? x : handle.includes('w') ? r.x + r.width : r.x
   const originY = handle === 'draw' ? y : handle.includes('n') ? r.y + r.height : r.y
-  let width = Math.max(1 / active.value.width, Math.abs(endX - originX))
-  let height = Math.max(1 / active.value.height, Math.abs(endY - originY))
+  const growLeft = endX < originX
+  const growUp = endY < originY
+  const maxW = growLeft ? originX : 1 - originX
+  const maxH = growUp ? originY : 1 - originY
+  let width = Math.max(minW, Math.min(maxW, Math.abs(endX - originX)))
+  let height = Math.max(minH, Math.min(maxH, Math.abs(endY - originY)))
   const parts = p.cropRatio?.split(':').map(Number)
   const aspect =
     parts?.length === 2
@@ -628,12 +830,13 @@ function cropMove(event) {
         : 0
   if (aspect) {
     const normalized = (aspect * active.value.height) / active.value.width
-    width = Math.min(width, height * normalized)
+    const cappedW = Math.min(width, maxW, maxH * normalized)
+    width = Math.min(cappedW, height * normalized)
     height = width / normalized
   }
   p.region = {
-    x: endX < originX ? originX - width : originX,
-    y: endY < originY ? originY - height : originY,
+    x: Math.max(0, Math.min(1 - width, growLeft ? originX - width : originX)),
+    y: Math.max(0, Math.min(1 - height, growUp ? originY - height : originY)),
     width,
     height
   }
@@ -676,6 +879,7 @@ function dispose() {
   viewer.value = null
   manualPreview.value = ''
   effectPreview.value = null
+  window.removeEventListener('keydown', onKeydown)
   // 旧页面只等前台读图收束；必要处理批次仍由独立任务作用域持有。
   disposal = Promise.allSettled([readingPending, previewPending]).then(() => {})
   return disposal
@@ -683,6 +887,7 @@ function dispose() {
 onMounted(() => {
   window.tabdo.setExpendHeight(540)
   window.toolsLifecycle.addCleanup(dispose)
+  window.addEventListener('keydown', onKeydown)
   if (props.action.type === 'img') {
     imageInput.value = props.action.payload
     void add([])
@@ -741,7 +946,11 @@ onUnmounted(dispose)
             {{ ratio }}
           </button>
         </div>
-        <p>在右侧画面拖动框选；拖动框内移动，拖动四角调整。批量图片按相同构图裁剪。</p>
+        <p>
+          在右侧画面拖动框选；拖动框内移动，{{
+            parameters.cropRatio === '自由' ? '拖动八个手柄调整' : '拖动四角调整'
+          }}。批量{{ media === 'image' ? '图片' : '视频' }}按相同构图裁剪。
+        </p>
         <button @click="applyCropRatio(parameters.cropRatio)">重置裁剪框</button>
       </template>
       <div v-if="mode === 'rotate'" class="preset-buttons">
@@ -837,65 +1046,104 @@ onUnmounted(dispose)
       </header>
       <section v-if="active && !active.error" class="media-preview" aria-label="处理预览">
         <div class="preview-heading">
-          <strong>{{ cropping ? '框选裁剪范围' : showOriginal ? '原始画面' : '处理预览' }}</strong
-          ><button
-            v-if="media === 'image' && !cropping"
-            :aria-pressed="showOriginal"
-            @click="showOriginal = !showOriginal"
-          >
-            {{ showOriginal ? '查看效果' : '查看原图' }}
-          </button>
-        </div>
-        <div
-          v-if="cropping"
-          class="manual-crop"
-          :style="{ width: Math.min(400, (180 * active.width) / active.height) + 'px' }"
-          @pointerdown="cropDown"
-          @pointermove="cropMove"
-          @pointerup="cropUp"
-          @pointercancel="cropUp"
-          @dragstart.prevent
-        >
-          <img :src="manualPreview || active.thumbnail" alt="拖动框选裁剪范围" draggable="false" />
-          <div
-            v-if="parameters.region"
-            class="crop-box"
-            :style="{
-              left: parameters.region.x * 100 + '%',
-              top: parameters.region.y * 100 + '%',
-              width: parameters.region.width * 100 + '%',
-              height: parameters.region.height * 100 + '%'
-            }"
-          >
-            <span
-              v-for="handle in ['nw', 'ne', 'sw', 'se']"
-              :key="handle"
-              :class="['crop-handle', handle]"
-              :data-handle="handle"
-            />
+          <strong>{{ cropping ? '框选裁剪范围' : showOriginal ? '原始画面' : '处理预览' }}</strong>
+          <div class="preview-heading-actions">
+            <button
+              v-if="!cropping && (media === 'image' || spatialVideo)"
+              :aria-pressed="showOriginal"
+              @click="showOriginal = !showOriginal"
+            >
+              {{ showOriginal ? '查看效果' : '查看原图' }}
+            </button>
+            <button
+              v-if="!cropping"
+              title="放大查看"
+              aria-label="放大预览"
+              @click="preview(active.path, false)"
+            >
+              放大
+            </button>
           </div>
         </div>
-        <video
-          v-else-if="media === 'video' && !spatialVideo && !playerFailed"
-          ref="player"
-          class="preview-media"
-          :src="videoUrl"
-          :poster="active.thumbnail"
-          controls
-          :playbackRate="mode === 'speed' ? Number(parameters.speed) : 1"
-          :muted="mode === 'audio' && parameters.audioMode === 'mute'"
-          @error="playerFailed = true"
-        />
-        <img
+        <div v-if="cropping" class="crop-stage checkerboard">
+          <div
+            class="manual-crop"
+            :style="cropBoxStyle"
+            @pointerdown="cropDown"
+            @pointermove="cropMove"
+            @pointerup="cropUp"
+            @pointercancel="cropUp"
+            @dragstart.prevent
+          >
+            <img
+              :src="manualPreview || active.thumbnail"
+              alt="拖动框选裁剪范围"
+              draggable="false"
+            />
+            <div v-if="parameters.region" class="crop-mask-clip" aria-hidden="true">
+              <div
+                class="crop-scrim"
+                :style="{
+                  left: parameters.region.x * 100 + '%',
+                  top: parameters.region.y * 100 + '%',
+                  width: parameters.region.width * 100 + '%',
+                  height: parameters.region.height * 100 + '%'
+                }"
+              />
+            </div>
+            <div
+              v-if="parameters.region"
+              class="crop-box"
+              :style="{
+                left: parameters.region.x * 100 + '%',
+                top: parameters.region.y * 100 + '%',
+                width: parameters.region.width * 100 + '%',
+                height: parameters.region.height * 100 + '%'
+              }"
+            >
+              <span class="crop-grid" aria-hidden="true" />
+              <span v-if="cropDimensionsText" class="crop-badge">{{ cropDimensionsText }}</span>
+              <span
+                v-for="handle in parameters.cropRatio === '自由'
+                  ? ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
+                  : ['nw', 'ne', 'sw', 'se']"
+                :key="handle"
+                :class="['crop-handle', handle]"
+                :data-handle="handle"
+              />
+            </div>
+          </div>
+        </div>
+        <div v-else-if="media === 'video' && !spatialVideo && !playerFailed" class="preview-frame">
+          <video
+            ref="player"
+            class="preview-media"
+            :src="videoUrl"
+            :poster="active.thumbnail"
+            controls
+            :muted="mode === 'audio' && parameters.audioMode === 'mute'"
+            @timeupdate="onVideoTimeUpdate"
+            @loadedmetadata="onVideoTimeUpdate"
+            @error="playerFailed = true"
+          />
+        </div>
+        <div
           v-else
-          class="preview-media"
-          :src="
-            showOriginal
-              ? manualPreview || active.thumbnail
-              : effectPreview?.thumbnail || manualPreview || active.thumbnail
-          "
-          :alt="showOriginal ? '原始画面' : '处理效果'"
-        />
+          class="preview-frame checkerboard"
+          :class="{ updating: previewBusy && effectPreview }"
+        >
+          <img
+            class="preview-media"
+            :src="
+              showOriginal
+                ? manualPreview || active.thumbnail
+                : effectPreview?.thumbnail || manualPreview || active.thumbnail
+            "
+            :alt="showOriginal ? '原始画面' : '处理效果'"
+          />
+          <span v-if="showOriginal" class="stage-badge">原图</span>
+          <span v-else-if="previewBusy && effectPreview" class="stage-badge">更新中…</span>
+        </div>
         <div class="preview-caption" aria-live="polite">
           {{
             previewBusy
@@ -907,26 +1155,53 @@ onUnmounted(dispose)
           }}
         </div>
         <template v-if="media === 'video'">
-          <label class="timeline"
-            >查看时间 {{ Number(previewTime).toFixed(1) }} /
-            {{ active.duration.toFixed(1) }} 秒<input
-              v-model.number="previewTime"
-              aria-label="预览时间"
-              type="range"
-              min="0"
-              :max="Math.max(0, active.duration - 0.01)"
-              step="0.01"
-              @input="seekPreview"
-          /></label>
+          <label class="timeline">
+            <span class="timeline-head">
+              <span
+                >查看时间 {{ Number(previewTime).toFixed(1) }} /
+                {{ active.duration.toFixed(1) }} 秒</span
+              >
+              <span class="timeline-steps">
+                <button type="button" aria-label="后退 0.1 秒" @click="stepPreviewTime(-0.1)">
+                  −0.1s
+                </button>
+                <button type="button" aria-label="前进 0.1 秒" @click="stepPreviewTime(0.1)">
+                  +0.1s
+                </button>
+              </span>
+            </span>
+            <span class="timeline-track">
+              <span v-if="trimMode" class="timeline-trim-range" :style="trimRangeStyle" />
+              <input
+                v-model.number="previewTime"
+                aria-label="预览时间"
+                type="range"
+                min="0"
+                :max="Math.max(0, active.duration - 0.01)"
+                step="0.01"
+                @input="seekPreview"
+              />
+            </span>
+          </label>
           <div v-if="['cut', 'gif', 'audio', 'frame'].includes(mode)" class="time-marks">
-            <button @click="markTime(false)">当前位置设为起点</button
-            ><button v-if="mode !== 'frame'" @click="markTime(true)">当前位置设为终点</button
-            ><span
-              >从 {{ parameters.start || 0 }} 秒{{
+            <button @click="markTime(false)">当前位置设为起点</button>
+            <button v-if="mode !== 'frame'" @click="markTime(true)">当前位置设为终点</button>
+            <button
+              v-if="trimMode && !playerFailed && !spatialVideo"
+              type="button"
+              @click="playTrimRange"
+            >
+              试播选区
+            </button>
+            <button v-if="trimMode" type="button" @click="resetTrimRange">重置区间</button>
+            <span
+              >从 {{ Number(parameters.start || 0).toFixed(2) }} 秒{{
                 parameters.duration
                   ? ' 到 ' +
                     (Number(parameters.start || 0) + Number(parameters.duration)).toFixed(2) +
-                    ' 秒'
+                    ' 秒（共 ' +
+                    Number(parameters.duration).toFixed(2) +
+                    ' 秒）'
                   : ' 到结束'
               }}</span
             >
@@ -994,7 +1269,7 @@ onUnmounted(dispose)
               :data-output-name="item.result.name"
               @click.stop="reveal(item.result.path)"
             >
-              上次输出 · {{ item.result.name }}
+              上次输出 · {{ item.result.name }}{{ formatResultSummary(item) }}
             </button>
           </div>
           <div class="row-tools">
@@ -1069,11 +1344,11 @@ onUnmounted(dispose)
         </button>
       </footer>
     </section>
-    <div v-if="viewer" class="media-viewer" @click.self="viewer = null">
+    <div v-if="viewer" class="media-viewer" @click.self="closeViewer">
       <section role="dialog" aria-label="媒体预览">
         <header>
           <span>{{ viewer.title }}</span
-          ><button aria-label="关闭预览" @click="viewer = null">×</button>
+          ><button aria-label="关闭预览" @click="closeViewer">×</button>
         </header>
         <video v-if="viewer.video" :src="viewer.url" controls /><img
           v-else
@@ -1249,54 +1524,164 @@ p {
   color: var(--text-tertiary);
   margin: 10px 0;
 }
+.crop-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border-radius: 6px;
+  min-height: 150px;
+}
+.checkerboard {
+  background-color: var(--bg-hover);
+  background-image:
+    linear-gradient(
+      45deg,
+      color-mix(in srgb, var(--text-primary) 7%, transparent) 25%,
+      transparent 25%
+    ),
+    linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--text-primary) 7%, transparent) 25%,
+      transparent 25%
+    ),
+    linear-gradient(
+      45deg,
+      transparent 75%,
+      color-mix(in srgb, var(--text-primary) 7%, transparent) 75%
+    ),
+    linear-gradient(
+      -45deg,
+      transparent 75%,
+      color-mix(in srgb, var(--text-primary) 7%, transparent) 75%
+    );
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
 .manual-crop {
   position: relative;
   touch-action: none;
   cursor: crosshair;
-  margin-bottom: 12px;
   line-height: 0;
   max-width: 100%;
-  margin: 0 auto;
+  border-radius: 4px;
 }
 .manual-crop img {
   width: 100%;
+  height: 100%;
+  object-fit: contain;
   display: block;
   user-select: none;
+  border-radius: 4px;
+}
+.crop-mask-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.crop-scrim {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.44);
 }
 .crop-box {
   position: absolute;
-  border: 1px solid var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 15%, transparent);
+  z-index: 2;
+  border: 2px solid var(--primary-color);
+  background: transparent;
   box-sizing: border-box;
   cursor: move;
-  box-shadow: 0 0 0 1px #fff8;
+}
+.crop-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent 33.1%,
+      rgba(255, 255, 255, 0.45) 33.3%,
+      transparent 33.6%,
+      transparent 66.4%,
+      rgba(255, 255, 255, 0.45) 66.6%,
+      transparent 66.9%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent 33.1%,
+      rgba(255, 255, 255, 0.45) 33.3%,
+      transparent 33.6%,
+      transparent 66.4%,
+      rgba(255, 255, 255, 0.45) 66.6%,
+      transparent 66.9%
+    );
+}
+.crop-badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .crop-handle {
   position: absolute;
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
   background: var(--primary-color);
-  border: 1px solid white;
+  border: 1.5px solid #fff;
+  box-sizing: border-box;
 }
 .crop-handle.nw {
-  left: -4px;
-  top: -4px;
+  left: -5px;
+  top: -5px;
   cursor: nwse-resize;
 }
 .crop-handle.ne {
-  right: -4px;
-  top: -4px;
+  right: -5px;
+  top: -5px;
   cursor: nesw-resize;
 }
 .crop-handle.sw {
-  left: -4px;
-  bottom: -4px;
+  left: -5px;
+  bottom: -5px;
   cursor: nesw-resize;
 }
 .crop-handle.se {
-  right: -4px;
-  bottom: -4px;
+  right: -5px;
+  bottom: -5px;
   cursor: nwse-resize;
+}
+.crop-handle.n {
+  left: calc(50% - 5px);
+  top: -5px;
+  cursor: ns-resize;
+}
+.crop-handle.s {
+  left: calc(50% - 5px);
+  bottom: -5px;
+  cursor: ns-resize;
+}
+.crop-handle.w {
+  left: -5px;
+  top: calc(50% - 5px);
+  cursor: ew-resize;
+}
+.crop-handle.e {
+  right: -5px;
+  top: calc(50% - 5px);
+  cursor: ew-resize;
 }
 .preset-buttons {
   display: flex;
@@ -1320,33 +1705,63 @@ button[aria-pressed='true'] {
   margin-bottom: 6px;
 }
 .media-preview {
-  flex: none;
+  flex: 0 1 auto;
   border-bottom: 1px solid var(--border-color);
-  padding-bottom: 8px;
-  margin-bottom: 7px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
   min-width: 0;
-  max-height: 62%;
-  overflow: auto;
+  max-height: 66%;
+  overflow-y: auto;
 }
 .preview-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   margin-bottom: 5px;
   font-size: 12px;
+}
+.preview-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 .preview-heading button {
   font-size: 11px;
   min-height: 25px;
+  padding: 2px 7px;
+}
+.preview-frame {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.preview-frame.updating img {
+  opacity: 0.72;
+  transition: opacity 0.14s ease;
+}
+.stage-badge {
+  position: absolute;
+  right: 8px;
+  top: 8px;
   padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.64);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.3;
+  pointer-events: none;
 }
 .preview-media {
   display: block;
   width: 100%;
-  height: 170px;
+  height: clamp(148px, 28vh, 290px);
   object-fit: contain;
-  background: var(--bg-hover);
+  background: transparent;
   border-radius: 6px;
+}
+.preview-frame video.preview-media {
+  background: #0f1115;
 }
 .preview-caption {
   font-size: 11px;
@@ -1363,24 +1778,92 @@ button[aria-pressed='true'] {
 .timeline {
   display: flex;
   flex-direction: column;
+  gap: 4px;
   font-size: 11px;
   color: var(--text-secondary);
-  margin-top: 4px;
+  margin-top: 6px;
+}
+.timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.timeline-steps {
+  display: flex;
+  gap: 4px;
+}
+.timeline-steps button {
+  font-size: 10px;
+  min-height: 21px;
+  padding: 0 5px;
+}
+.timeline-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 18px;
+}
+.timeline-track::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-primary) 18%, transparent);
+  pointer-events: none;
+}
+.timeline-trim-range {
+  position: absolute;
+  top: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--primary-color);
+  opacity: 0.72;
+  z-index: 1;
+  pointer-events: none;
 }
 .timeline input {
+  position: relative;
+  z-index: 2;
   width: 100%;
   margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.timeline input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: transparent;
+}
+.timeline input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--primary-color);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .time-marks {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   font-size: 11px;
+  margin-top: 4px;
 }
 .time-marks button {
   font-size: 10px;
-  padding: 2px 4px;
-  min-height: 25px;
+  padding: 2px 6px;
+  min-height: 24px;
 }
 .time-marks span {
   width: 100%;
@@ -1388,19 +1871,21 @@ button[aria-pressed='true'] {
 }
 .media-queue {
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding-left: 12px;
   overflow: hidden;
 }
 .media-queue header {
-  min-height: 32px;
+  flex: none;
+  min-height: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
   color: var(--text-secondary);
-  padding-bottom: 7px;
+  padding-bottom: 5px;
 }
 .media-queue header button {
   border: 0;
@@ -1408,8 +1893,8 @@ button[aria-pressed='true'] {
   color: var(--primary-color);
 }
 .queue-scroll {
-  min-height: 0;
-  flex: 1;
+  min-height: 62px;
+  flex: 1 1 0;
   overflow: auto;
 }
 .media-empty {
@@ -1554,13 +2039,14 @@ button[aria-pressed='true'] {
   overflow: auto;
 }
 footer {
+  flex: none;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 5px;
-  padding-top: 9px;
+  padding-top: 7px;
   border-top: 1px solid var(--border-color);
-  margin-top: 8px;
+  margin-top: 6px;
 }
 footer > div {
   display: flex;

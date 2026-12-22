@@ -115,7 +115,8 @@ describe('互联通知弹窗定位与动作引导', () => {
       'settings'
     )
     expect(resolveNotificationTarget('互联传输', '没有已配对的在线设备')).toBe('settings')
-    expect(resolveNotificationTarget('互联传输', '已接收 photo.png')).toBe('panel')
+    // 正常接收文件已不再弹窗（由进度窗展示完成态），面板路由用例改用发送类通知语义。
+    expect(resolveNotificationTarget('互联传输', '已发送 photo.png')).toBe('panel')
     expect(resolveNotificationTarget('互联传输失败', '等待接收方连接超时')).toBe('panel')
     expect(resolveNotificationTarget('互联服务', '任意内容', 'panel')).toBe('panel')
   })

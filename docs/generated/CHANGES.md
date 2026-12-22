@@ -2,6 +2,130 @@
 
 > 自动生成；结构化台账见 [CHANGES.json](../CHANGES.json)，分轮原始记录在 [entries](../history/entries/)。
 
+## 2026-12-22 · 完成文档与双教程审校，升级版本至 TabDo 1.5.17，准备推送 main 并以标签 v1.5.17 触发云端 Release
+
+记录：[2026-12-22-06-release-1-5-17](../../docs/history/entries/2026-12-22-06-release-1-5-17.json)；版本：1.5.17。
+
+- 升级 package.json 版本号至 1.5.17，同步 README.md 基准版本与 changelog.md 的 TabDo 1.5.17 条目（汇总文件占用目录句柄检测、互联文本广播与接收通知去重、一体化录屏选区与预览裁剪窗、原生窗口枚举与高亮边框优化、工具启动加速、文件搜索轻量文档预览与 Excel 固定视口滚动条、图片/视频编辑预览交互深度优化及测试集与规范修订）。
+- 审校并同步更新两份本地教程（internal-plugins/setting/src/views/UsageGuide/tutorialChapters.ts 与 docs/specs/usage-guide.md），补齐文件搜索常见文档预览/临时常驻、文件占用目录句柄以及图片/视频预览交互说明。
+- 按用户授权准备提交推送 main 并推送 v1.5.17 标签触发 .github/workflows/release.yml 云端构建与正式 Release；不运行全量测试。
+
+- 验证：推送前执行 corepack pnpm typecheck、corepack pnpm typecheck:setting、corepack pnpm maintain、corepack pnpm docs:check、corepack pnpm maintain:check 与 git diff --check（不含全量回归测试）。
+- 验证：待推送 v1.5.17 后跟踪云端 Release 工作流运行状态、标签指向、正式 Release 状态及 4 个附件上传结果。
+
+## 2026-12-22 · 基于当前所有已有改动修订测试集，移除陈旧断言与过时夹具，并将测试集同步更新与清理要求写入仓库规范
+
+记录：[2026-12-22-05-test-suite-revision-and-specs](../../docs/history/entries/2026-12-22-05-test-suite-revision-and-specs.json)；版本：未发布。
+
+- 清理 tests/e2e/media-batch.spec.ts 尾部已废弃的旧 Vue 录屏配置页断言（.source、.countdown-options 3–9 秒、窗口录制/全屏录制标签页、.window-sources-box、旧录屏设置弹窗及 Emoji/RGB 键盘断言），改为注释指向现行替代覆盖 tests/e2e/recorder-overlay.spec.ts 与 tests/e2e/tools-recorder-web.spec.ts；同时补齐冷启动阶段 .plugin-host 与首次工具视图（15178）就绪的 20s 轮询超时，消除冷启动抖动。
+- 修订 tests/renderer/toolFeatureGroups.test.ts，移除已删除的 screen-recorder-region（区域录屏）夹具，改用当前真实存在的录屏分组（screen-recorder-stop 在前、screen-recorder 在后），继续验证主入口图标优先覆盖与筛选/第三方隔离行为。
+- 修订 tests/main/interconnectNotification.test.ts，将已取消弹窗的“已接收 photo.png”夹具替换为现行仍会触发面板路由的“已发送 photo.png”并补充说明注释。
+- 同步更新 tests/regressions/README.md：修订 TX-41（移除倒计时取消描述，补注不再打开已移除的 recorder-countdown.html）、TX-48（更新为统一自动感知选区浮层、MP4/GIF、清晰度与紧凑预览裁剪窗，并登记 media-preview-ux.spec.ts 覆盖）与 TX-51（对齐当前 docs/specs/tools-catalog.md 的 42 功能码、16 分类、31 普通入口口径）。
+- 将测试集同步更新与陈旧断言清理要求写入规范：更新 AGENTS.md（“测试与校验边界”）、docs/Maintenance.md（标准维护流程第 3 步）与 tests/README.md（新增“测试集修订与清理规范”小节）。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2057 个文件，66234558 字节，SHA-256 45ae95c6c718162d9761548f95ea581e9658a2de3b9cf03a551b9e78ac1f20f0）。
+- 验证：全量检索 tests/ 确认已无 presentation-picker、presentation-area、presentationAreaSelection、框选区域录制、cropWindowsAreaVideo、RecorderSettings、RecorderIcon、screen-recorder-region 或旧倒计时选项残留；tools-recorder-web.spec.ts 第 325 行保留了针对 recorder-countdown.html 未打开的有效反向回归断言。
+- 验证：corepack pnpm exec prettier --check 与 eslint --no-cache --max-warnings=0 检查所有改动文件均通过。
+- 验证：受影响单测通过：tests/renderer/toolFeatureGroups.test.ts（2/2）与 tests/main/interconnectNotification.test.ts（合计首轮 2 文件 8/8 通过，调整图标顺序后复测 toolFeatureGroups.test.ts 2/2 通过）。
+- 验证：受影响源码 E2E 通过：tests/e2e/media-batch.spec.ts（1 passed, 1.1m；归档 .artifacts/runs/2026-12-22T15-22-09-501Z-e2e），完整覆盖图片/视频批处理、手动裁剪、主题与取消清理；前两次因冷启动 5s 默认超时在等待 .plugin-host 与首次 15178 工具视图处超时，补齐 20s 轮询超时后通过。
+- 验证：收尾执行 corepack pnpm maintain、corepack pnpm docs:check、corepack pnpm maintain:check 与 git diff --check（结果见当轮收尾命令）。
+
+## 2026-12-22 · 修复 Excel/表格预览须下滑到底才能操作横向滚动条的问题，并深度优化图片与视频处理的编辑预览及交互体验
+
+记录：[2026-12-22-04-excel-scrollbar-and-media-preview-ux](../../docs/history/entries/2026-12-22-04-excel-scrollbar-and-media-preview-ux.json)；版本：未发布。
+
+- Excel/CSV/TSV 预览视口与滚动条优化（internal-plugins/system/src/components/LocalSearch.vue）：将 .search-preview 设为定高 flex 列（overflow: hidden），标题栏固定在顶部；.preview-content 自身接管滚动，.preview-content.is-table 与 .is-pdf 固定在可见视口内并让 .preview-table-wrap 自适应剩余高度执行双向滚动（列宽 min-width: 72px、width: max-content）；显式增强横/纵滚动条对比度与宽度（9px），无需下滑到底即可随时横向拖动查看多列表格。
+- 图片与视频处理编辑预览与交互深度优化（internal-plugins/system/src/components/MediaBatch.vue）：预览画布增加透明棋盘格底纹（清晰显示圆角、留白与水印透明度），参数微调期间保留上一帧并叠加“更新中…”角标避免闪回原图，顶部增加“放大”弹窗（支持 Esc 关闭弹窗与设置面板）；自由比例裁剪升级为 8 方向手柄（固定比例保持 4 角手柄）、外侧暗色遮罩拆入独立 .crop-mask-clip（消除贴边手柄被裁切）、三分线网格、实时像素尺寸角标，修复边缘固定比例越界并延迟至拖动结束后再触发后台预览；修正左侧裁剪说明文案区分八手柄/四角与图片/视频。
+- 视频编辑交互修复与增强：直接写入 playbackRate 属性修复倍速播放不实时生效；补齐原生播放器 @timeupdate / @loadedmetadata 与时间轴双向同步且正常播放时不反复中断或重启后台 FFmpeg 帧预览；跨模式切换保留当前定位帧（仅切文件时重置）；新增自定义轨道背景与翡翠绿可视选区高亮段（修复原生 range 轨道遮挡）、−0.1s/+0.1s 微调、试播选区（到终点自动暂停）、重置区间、重设起点保留有效终点、统一两位小数时间显示；收敛默认视口预览高度（clamp(148px, 28vh, 290px)）并固定 header/footer flex: none，消除底部操作栏与提示文字裁切；队列上次输出行追加相对原文件大小的增减百分比。
+- 新增 tests/e2e/media-preview-ux.spec.ts 并登记到 tests/regressions/suites.json；在 tests/e2e/file-search-actions.spec.ts 中新增 16 列 × 60 行宽长 .xlsx 滚动条几何断言与截图；同步更新 docs/specs/media-tools.md 与 docs/specs/tools-development.md。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2055 个文件，66221978 字节，SHA-256 93cb29c12d9270c930c74a6fb27391a82bde3dc08e2daaeaf0c5df91b96b8568）。
+- 验证：corepack pnpm typecheck:web、Prettier 与 eslint --no-cache --max-warnings=0 均通过。
+- 验证：源码 E2E 复测通过：tests/e2e/file-search-actions.spec.ts（29.7s，验证外层无纵向溢出且表格容器横/纵双向溢出、底边完整位于预览窗内）与 tests/e2e/media-preview-ux.spec.ts（21.5s，验证棋盘格圆角、放大+Esc、8 手柄/4 手柄裁剪、选区高亮条、−0.1s/+0.1s、重设起点保留终点、跨模式保留播放帧与倍速实时同步），归档 .artifacts/runs/2026-12-22T15-00-15-384Z-e2e。
+- 验证：视觉审查（子代理）：首轮发现 5 处细节问题（深色下 Excel 滚动条对比度弱、贴边裁剪手柄被裁切、原生 range 轨道遮挡视频选区高亮条、底部提示文字与操作栏被裁切、左侧文案写死图片/四角），全部修复后复审 4 张新截图（file-search-preview-xlsx.png、media-image-crop-ux.png、media-video-trim-ux.png、media-video-crop-ux.png）全部 4/4 通过，media-image-corner-ux.png 首轮已通过。
+- 验证：完整构建（build:call-ai、设置插件 vite build、build:tools、electron-vite build）通过；node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 345 个既有配置与插件文件，校验 2147 个程序文件，回退目录 update-1797951823818/previous-resources）。
+
+## 2026-12-22 · 撤销演示录屏区域录制功能、优化内置工具子组件打开路径，并为文件搜索启用临时常驻声明与轻量化常见文档预览
+
+记录：[2026-12-22-03-revert-presentation-area-launch-speed-and-doc-preview](../../docs/history/entries/2026-12-22-03-revert-presentation-area-launch-speed-and-doc-preview.json)；版本：未发布。
+
+- 撤销演示录屏 Windows 区域录制功能：恢复 internal-plugins/system/presentation/electron/electron-env.d.ts、captureSelection.ts、register/capturePicker.ts、register/recording.ts、sourceArea.ts、preload.ts、CapturePicker.tsx、LaunchWindow.tsx、SourceSelector.tsx 与 tests/e2e/presentation-recorder.spec.ts，删除 resources/presentation-picker.html/js、tests/e2e/presentation-area.spec.ts 与 tests/main/presentationAreaSelection.test.ts，清理 eslint.config.mjs、src/main/core/presentationRecorder.ts、tabdo-windows.ts 与 tests/regressions/suites.json；保留 win-window-enum.exe（用于窗口列表枚举加速）与 tabdo-windows.ts/windows.ts 中 2px 翡翠绿实线边框样式；同步更新 presentation/README.md、docs/specs/tools-catalog.md、docs/specs/tools-development.md、docs/specs/usage-guide.md 与 tutorialChapters.ts。
+- 优化内置工具子组件打开速度：在 src/main/managers/pluginManager.ts 中为 readPluginConfig 增加基于 mtimeMs/size 的有界缓存（上限 64 份）并新增 getPluginConfig 供 src/main/api/renderer/commands.ts 复用；在 src/main/managers/pluginAssemblyCoordinator.ts 中将 requestRendererAck 的两次顺序 executeJavaScript 合并为单次往返；内置 system 插件跳过冗余 get-plugin-mode 跨进程查询并在 resolvePluginUrl 中附加 ?code=<featureCode>，让 internal-plugins/system/src/App.vue 与 dom-ready 并行预取目标异步组件块；internal-plugins/system/public/preload.js 改为在初始化阶段按 URL ?code= 加载 presentation-bridge.cjs（~13ms）与 file-locksmith.cjs（~2ms），保留 tools-files.cjs 在初始化阶段加载以避免跨上下文 require 触发 no access 错误。
+- 文件搜索临时常驻与轻量化文档预览：在 internal-plugins/system/src/components/LocalSearch.vue 中挂载时调用 window.tabdo.enableTemporaryResident(true) 仅声明支持宿主原生开关（不主动开启、不落盘），退出未中止时撤销声明，并将首次 search() 与 setSubInput 并行执行；在 internal-plugins/system/public/tools-files.cjs 中新增纯 Node 有界 ZIP 中央目录解析器（不整包读入、不落盘解包），支持 PDF（≤50MB 内置查看器 #toolbar=0&navpanes=0&view=FitH，切换/卸载立即置空 iframe）、Word（.docx 与伪装/旧版 .doc 摘要）、PPTX（前 12 页）、XLSX（首表前 80×20 单元格）、ODT、RTF、CSV/TSV 表格与 BOM/UTF-8/GB18030 智能解码（保留 128KiB 文本有界读取与文件夹直接子项预览）；全程采用 Vue 文本插值与原生表格渲染，不使用 v-html；同步修正 LocalSearch.vue 模板中 action 变量遮蔽警告与 file-search-actions.spec.ts 两处函数返回类型。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2058 个文件，66212307 字节，SHA-256 e328b1f5c0a7a4b2c06e0028839ea5fe7a0fe90aa346dc90784d92d58e237a58）。
+- 验证：corepack pnpm typecheck:node、corepack pnpm typecheck:web、corepack pnpm typecheck:setting 均通过；全部修改的 JS/TS/Vue 文件经 Prettier 与 eslint --no-cache --max-warnings=0 检查零错误零警告。
+- 验证：单测：node scripts/run-tests.cjs unit tests/main/toolsFiles.test.ts tests/main/localSearchQuery.test.ts tests/main/temporaryResidencyApi.test.ts tests/main/recorderLayout.test.ts 共 4 个文件 33 项全部通过（覆盖 PDF、DOCX、伪装 .doc、XLSX、PPTX、RTF、CSV、UTF-8 截断边界与旧版 .doc 摘要）。
+- 验证：源码 E2E：tests/e2e/recorder-overlay.spec.ts 通过（24.1s，上轮 25.1s、最初 30.6s）；tests/e2e/tools-catalog.spec.ts 通过（1.0m，42 功能码/31 普通指令/任务栏图标与退出释放）；tests/e2e/file-search-actions.spec.ts 通过（31.1s，验证临时常驻声明 { supported: true, enabled: false } 以及 TXT、DOCX、CSV、PDF 实时预览，归档 .artifacts/runs/2026-12-22T14-27-54-769Z-e2e）。日志观测：创建视图约 139ms、跳过 get-plugin-mode 后 mode 解析 4ms、合并后的 requestRendererAck 单次往返 4–8ms（源码开发模式下首次 Vite 编译仍占主要耗时，E2E 冷开 local-search 约 12.8s–13.3s）。
+- 验证：视觉检查：直接读图核验 file-search-preview-docx.png（Word 标签、中文段落清晰无重叠）与 file-search-preview-pdf.png（PDF 标签、Chromium 内置查看器完整渲染 PDF 正文与滚动条）。独立 Electron 41 探针确认无需 plugins: true，http:// 加载 file:// PDF 可直接渲染（87% 白色页面像素）。
+- 验证：完整构建（build:call-ai、设置插件 vite build、build:tools、electron-vite build）通过；已确认源码、规范文档与测试中无演示区域录制残留引用。
+- 验证：预览同步：用户关闭预览后执行 node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 344 个既有配置与插件文件，校验 2147 个程序文件，回退目录 update-1797950122070/previous-resources）；确认 win-window-enum.exe 保留、presentation-picker.html/js 已移除。
+
+## 2026-12-22 · 快速录屏与演示录屏区域选择启动性能优化、预览窗默认尺寸收敛及区域录制翡翠绿实线边框优化
+
+记录：[2026-12-22-02-recorder-performance-and-border](../../docs/history/entries/2026-12-22-02-recorder-performance-and-border.json)；版本：未发布。
+
+- 新增无常驻轻量原生窗口枚举器 scripts/win-window-enum.cs 与 scripts/build-win-window-enum.cjs，使用 Windows 自带 .NET Framework csc.exe 构建 resources/win-window-enum.exe（5632 字节，支持 list/bounds/front、Per-Monitor DPI v2 与 DWMWA_CLOAKED=14 挂起过滤，实测热调用约 96ms、闲置 0MB 内存），替换原先每次启动约 946ms–1500ms 的 PowerShell + Add-Type 编译路径；在 package.json 的 dev:tools、test:e2e、build:tools 中接入构建，并更新 src/main/core/recorderWindows.ts 与 internal-plugins/system/presentation/electron/ipc/windowsCaptureWorker.ts（缺失 exe 时回退 PowerShell）；capturePickerSources.ts 并行执行 getDesktopSources 与窗口枚举并排除自身选择器 HWND。
+- 快速录屏直启与异步窗口推送：从 src/main/api/renderer/commands.ts 隐藏 Vue 视图分流列表中移除 screen-recorder / screen-recorder-stop，在 src/main/api/renderer/systemCommands.ts 中新增 handleScreenRecorder / handleScreenRecorderStop（直接隐藏主窗口、复用 src/main/core/pluginTheme.ts 读取主题色并移除未使用的 nativeTheme 导入、经 lmdbInstance 读写 recorder-preferences 并调用 startRecorder/stopRecorder）；src/main/core/screenRecorder.ts 先弹出全屏选区再异步推送 recorder:region-windows，resources/recorder-preload.cjs 暴露 onWindows，resources/recorder-region.js 记录 lastPointer 并在窗口列表到达后立即刷新命中高亮。
+- 收敛快速录屏预览窗口默认尺寸：src/main/core/screenRecorder.ts 的 openPreviewWindow() 改为按当前显示器工作区约束画布上限（宽度 420–720 / 工作区 50%，高度 240–440 / 工作区 58% 扣除工具栏 138px）且不放大超过 1:1，窗口最小 460×300，消除高分辨率视频默认撑满桌面的问题。
+- 演示录屏区域选择启动加速：internal-plugins/system/presentation/electron/ipc/register/capturePicker.ts 先创建覆盖层再异步推送 capture-picker-windows（preload.ts 与 electron-env.d.ts 暴露 onCapturePickerWindows，CapturePicker.tsx 订阅并从双 rAF 改为单 rAF）；新增零依赖静态页面 resources/presentation-picker.html 与 resources/presentation-picker.js（复用 presentation-overlay.cjs，支持悬停高亮、拖动/8 手柄缩放、确认区域/重新选择来源、Enter/Esc/右键），在 src/main/core/presentationRecorder.ts 注入 pickerHtml 并由 tabdo-windows.ts 直接 loadFile，跳过完整 React/HeroUI/PixiJS SPA 加载；eslint.config.mjs 为该静态脚本补充忽略与 JSDoc 规则；LaunchWindow.tsx 的 handlePickArea 在非准备/非倒计时态跳过 cancelRecordingStart，在非 macOS 平台跳过 preparePermissions。
+- 重设计区域录制边框（tabdo-windows.ts 与 windows.ts 的 showAreaRecordingBorder）：改为 outset=2、frame:false、thickFrame:false、roundedCorners:false、hasShadow:false、resizable:false、movable:false、transparent:true，CSS 使用 2px 翡翠绿实线 rgba(16,185,129,0.92)（border-radius:2px），去除白色虚线与阴影；在 internal-plugins/system/presentation/electron/ipc/recording/windows.ts 异常退出回调补充退出码与输出日志以便排障。
+- 更新 tests/e2e/presentation-area.spec.ts（改用 webContents.getAllWebContents() 定位 SessionWindow 边框窗口，校验无阴影、solid、颜色、无 boxShadow 及高 DPI 吸附后 1–2.5px 宽度）与 tests/e2e/recorder-overlay.spec.ts；同步更新 resources/recorder/README.md、internal-plugins/system/presentation/README.md、docs/specs/media-tools.md 与 docs/specs/tools-development.md。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2052 个文件，66194220 字节，SHA-256 67e73c1b277e2135427d75e9dc48d50157cac9611213e0fc35a62c2f586acf27）。
+- 验证：node scripts/build-presentation.cjs 构建通过；corepack pnpm typecheck:node、corepack pnpm typecheck:web、corepack pnpm typecheck:setting 均通过；改动文件经 Prettier 与 eslint --no-cache --max-warnings=0 检查零错误零警告（含修复 systemCommands.ts 主题色键误写 themePrimaryColor 为复用 pluginTheme.ts）。
+- 验证：性能对比与源码 E2E：tests/e2e/recorder-overlay.spec.ts 通过（25.1s，优化前 30.6s；预览窗口尺寸 518×460，优化前约 960×778；冷启动录屏命令主进程分发约 24ms、冷启动至选区约 1688ms）；tests/e2e/tools-recorder-web.spec.ts 通过（31.3s，优化前 36.9s）；tests/e2e/presentation-area.spec.ts 最终通过（1.0m，区域选择打开耗时 PERF presentation-area-open-ms=891，优化前 1430ms，归档 .artifacts/runs/2026-12-22T13-40-34-567Z-e2e）。此前曾因 BrowserWindow.getAllWindows() 不返回 SessionWindow 子类导致边框轮询超时，改为 webContents.getAllWebContents() 并适配高 DPI 吸附宽度（1.45455px）后稳定通过。
+- 验证：视觉检查：已直接读图核验 recorder-preview-mp4.png（紧凑居中、双绿色 || 手柄与游标清晰无重叠）及区域录制边框截图 test-failed-2.png（.artifacts/runs/2026-12-22T13-26-32-726Z-e2e，2px 翡翠绿实线边框锐利清晰、无白色虚线与阴影）。
+- 验证：完整构建（build:call-ai、设置插件 vite build、build:tools、electron-vite build）通过；node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 290 个既有配置与插件文件，校验 2149 个程序文件，回退目录 update-1797947028979/previous-resources）；确认 win-window-enum.exe（5632B）、presentation-picker.html（4474B）、presentation-picker.js（9903B）已物理展开至 resources/app.asar.unpacked/resources/。
+
+## 2026-12-22 · 演示录屏新增 Windows 区域录制；快速录屏升级为一体化选区、无倒计时、MP4/GIF 与清晰度切换及录后预览裁剪窗口
+
+记录：[2026-12-22-01-recorder-unified-preview-and-presentation-area](../../docs/history/entries/2026-12-22-01-recorder-unified-preview-and-presentation-area.json)；版本：未发布。
+
+- 演示录屏（internal-plugins/system/presentation）：放开 Windows 平台 area 框选与来源校验（capturePicker.ts、captureSelection.ts、sourceArea.ts 本地化为“区域 W×H”），在 SourceSelector 顶部增加“框选区域录制”入口并在 CapturePicker 中统一使用 TabDo 绿色描边与“确认区域”按钮；因本机无 MSVC 无法重编 wgc-capture.exe，Windows 区域录制复用原生 WGC 整屏捕获与穿透虚线边框（showAreaRecordingBorder），停止时在 register/recording.ts 中通过随包 FFmpeg 按 DIP 与视频像素比例裁剪为精确选区 MP4（偶数像素对齐、yuv420p、faststart），并同步清理边框与状态；重新运行 node scripts/build-presentation.cjs。
+- 快速录屏（screen-recorder）：新增 src/main/core/recorderWindows.ts（一次性短生命周期 PowerShell/C# 枚举顶层 DWM 可见边界并过滤 DWMWA_CLOAKED=14 挂起窗口）；将 screen-recorder 调整为 mainHide: true 一体化入口（plugin.json、commands.ts、pluginManager.ts、App.vue、ScreenRecorder.vue），移除重复功能码 screen-recorder-region（清单更新为 42 个功能码、16 个分类、31 个普通文字指令）及旧 Vue 抽屉组件（RecorderSettings.vue、RecorderIcon.vue）和倒计时资源（recorder-countdown.html/js）。
+- 重构 resources/recorder-region.html/js 与 src/main/core/screenRecorder.ts：打开即进入全屏选区覆盖层，随鼠标移动自动感知窗口或全屏、单击锁定、拖动切换为 8 手柄可调自定义区域，悬停工具栏期间冻结目标感知；工具栏保留声音与操作开关，新增 MP4/GIF 二选一、标准/高清清晰度切换及内嵌设置面板（完整保留存储位置、录制质量、圆形/Emoji 点击效果与屏幕取色、五种键帽样式及九宫格位置）；打开设置、目录对话框、原生控件或屏幕取色期间暂停失焦自动取消，取消亦保留期间修改的偏好。
+- 新增录后无边框预览裁剪窗口（resources/recorder-preview.html/js，参考用户附图，标题“制作MP4”/“制作GIF”，含居中标题与最小化/最大化/关闭按钮、视频画布、左右绿色 || 手柄裁剪条与内侧播放游标、播放/暂停与 MM:SS 时间及“导出并打开所在文件夹”“保存到输出目录”“导出并复制文件”三个操作）；在 src/shared/recorderLayout.ts 中新增 clampTrimRange、formatRecorderTime 与 buildRecorderExportPlan（未裁剪 MP4 无损直存，裁剪 MP4 使用 libx264+faststart，GIF 使用 Lanczos 调色板管线且不放大源尺寸，同参数复用导出缓存）；宿主退出时直接排他保存原始 MP4 不丢失素材。
+- 更新 tests/main/recorderLayout.test.ts、新增 tests/main/presentationAreaSelection.test.ts 与 tests/e2e/presentation-area.spec.ts，更新 tests/e2e/tools-catalog.spec.ts、tests/e2e/recorder-overlay.spec.ts、tests/e2e/tools-recorder-web.spec.ts、tests/e2e/presentation-recorder.spec.ts 与 tests/regressions/suites.json；同步更新 resources/recorder/README.md、internal-plugins/system/presentation/README.md、docs/specs/tools-catalog.md、docs/specs/tools-development.md、docs/specs/media-tools.md、docs/specs/performance-audit.md、docs/specs/usage-guide.md 与 tutorialChapters.ts。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2050 个文件，66166940 字节，SHA-256 5710dac0f336a3ccf0f0bffcab0851dcf6b7491f5d1b6dc84d3f887d06843a96）。
+- 验证：corepack pnpm typecheck:node、corepack pnpm typecheck:web、corepack pnpm typecheck:setting 均通过；修改与新增 JS/TS/Vue 文件经 Prettier 格式化与 ESLint（--no-cache --max-warnings=0）零错误零警告；node scripts/build-presentation.cjs 构建通过。
+- 验证：单测：node scripts/run-tests.cjs unit tests/main/recorderLayout.test.ts tests/main/presentationAreaSelection.test.ts tests/renderer/toolFeatureGroups.test.ts 共 3 个文件 12 项全部通过。
+- 验证：源码 E2E：tests/e2e/tools-catalog.spec.ts（60s，断言录屏组 ['录屏', '停止录屏'] 与 31 条普通指令，归档 .artifacts/runs/2026-12-22T12-39-05-033Z-e2e）、tests/e2e/tools-recorder-web.spec.ts（36.9s，验证悬停感知窗口、GIF+高清无倒计时录制与有效 GIF89a 导出，归档 .artifacts/runs/2026-12-22T12-45-58-523Z-e2e）、tests/e2e/recorder-overlay.spec.ts（30.6s，验证一体化选区、设置面板、控制条排除、制作MP4 预览导出与资源清理，归档 .artifacts/runs/2026-12-22T12-47-18-595Z-e2e）与 tests/e2e/presentation-area.spec.ts（60s，验证演示录屏框选 区域 360×240、WGC 录制及 FFmpeg 裁剪后 ffprobe 分辨率与时长，归档 .artifacts/runs/2026-12-22T12-55-22-921Z-e2e）均通过。
+- 验证：视觉检查：已通过子代理与直接读图审查 region-unified.png、region-settings.png、recorder-preview-mp4.png、recorder-preview-gif.png、presentation-source-list.png 与 presentation-area-picker.png；发现并修复了两处细节（展开设置面板时避免遮挡顶部提示条并给路径下拉框增加省略号；将预览播放游标约束至左右绿色手柄内侧以避免 00:00 遮挡左侧 || 纹理），复测截图确认全部清晰无重叠。
+- 验证：构建：build:call-ai、设置插件 vite build、build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件，回退目录 update-1797944321097/previous-resources）；清理旧回退与已消费暂存后，node scripts/verify-portable-preview.cjs 通过（programFiles: 2145, builtinFiles: 367, mediaFiles: 11842）。
+
+## 2026-12-10 · 移除互联传输接收文件完成时多余弹出的“打开互联传输窗口”桌面通知
+
+记录：[2026-12-10-01-interconnect-receive-notify-dedup](../../docs/history/entries/2026-12-10-01-interconnect-receive-notify-dedup.json)；版本：未发布。
+
+- src/main/core/interconnect/service.ts 在 handleIncomingFile 接收完成分支移除 this.notify('互联传输', `已接收 ...`, 'panel') 调用；接收过程已自动唤起“互联传输”进度窗展示完成态与“打开位置”按钮，不再重复弹出打开窗口的通知弹窗。
+- 保留接收失败（互联传输失败）、配对请求与防火墙等待提示通知；同步更新 src/shared/interconnect.ts、internal-plugins/setting/src/views/InterconnectSetting/InterconnectSetting.vue（移除开关副标题中的“接收完成、”）与 docs/specs/settings-development.md。
+- 更新 tests/e2e/interconnect.spec.ts，断言正常接收文件后不弹出“已接收”通知弹窗且进度窗展示文件名与“打开位置”，同时以接收中断场景继续验证“互联传输失败”通知弹窗排版及点击打开面板流程；补充 docs/BUGS.json（BUG-INTERCONNECT-REDUNDANT-RECEIVE-NOTIFY）与 tests/regressions/README.md（TX-188）。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2049 个文件，66162766 字节，SHA-256 781378a06163f7d32241634b72b7e4eef5adf5ef35d35b38e511b1d6dd2bae71）。
+- 验证：corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过；本次修改的源码、设置页面与测试文件经 Prettier 格式化与 ESLint 检查零错误零警告。
+- 验证：单测：node scripts/run-tests.cjs unit 运行 interconnectCertificate.test.ts、interconnectProtocol.test.ts、interconnectLink.test.ts、interconnectNotification.test.ts 与 clipboardInterconnectEntry.test.ts 共 5 个文件 27 项全部通过。
+- 验证：源码 E2E：tests/e2e/interconnect.spec.ts 通过（39.2 秒，归档 .artifacts/runs/2026-12-10T11-20-10-997Z-e2e），验证正常接收 from-peer.txt 时不再弹出“已接收”通知弹窗且进度窗显示“打开位置”；中断接收 truncated.bin 时弹出“互联传输失败”通知并可点击打开面板。
+- 验证：视觉检查 interconnect-notify-transfer.png 与 interconnect-settings-transfer.png：失败通知卡片左上角展示 TabDo 与互联图标、失败原因与“点击打开「互联传输」窗口”，设置页“系统通知”副标题更新为“传输失败、配对请求和防火墙等待提示”，排版整齐无溢出。
+- 验证：build:call-ai、设置插件 vite build、build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 更新 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件）；清理上轮回退与本轮已消费暂存（14346 + 18482 个文件，约 1394.5 MiB）并保留本次回退 update-1796901806285/previous-resources 后，node scripts/verify-portable-preview.cjs 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。
+
+## 2026-12-08 · 修复“文件占用”审查文件夹时遗漏文件夹本身句柄的问题，并将剪贴板/悬浮中转文本互联传输改为默认发送到所有已连接设备
+
+记录：[2026-12-08-01-locksmith-folder-handle-and-interconnect-text-broadcast](../../docs/history/entries/2026-12-08-01-locksmith-folder-handle-and-interconnect-text-broadcast.json)；版本：未发布。
+
+- internal-plugins/system/public/file-locksmith.ps1 新增 TabDoHandleScanner（基于 NtQuerySystemInformation(SystemExtendedHandleInformation)、独立 QueryWorker 与 CancelSynchronousIo 超时隔离），在 Restart Manager 文件批查询外补充扫描指向所选文件夹及子目录（与直接文件）的打开内核句柄（如工作目录 CWD、目录句柄或目录监听），解决文件夹内文件未锁定时仍无法删除却显示无占用的问题。
+- internal-plugins/system/src/components/FileLocksmith.vue 新增 scanFailed 状态避免扫描失败时误显成功空态，并在仅选文件夹且 scannedFiles=0 时提示“已检查所选文件夹”及“没有进程占用这些文件或文件夹”。
+- src/main/core/interconnect/service.ts 提取 getOnlinePairedDevices 与 broadcastClipboardText，将 sendEntry（type === 'text'）与 transferFromInput 的文本分支由 pickTargetDevice() 改为默认发送到全部支持剪贴板同步的已配对在线设备，多设备接收时返回“所有已连接设备（N 台）”；图片与文件传输保持多设备选择及默认设备排序。
+- 新增单测 tests/main/fileLocksmith.test.ts，扩展 tests/e2e/file-locksmith.spec.ts 与 tests/e2e/interconnect.spec.ts，并同步更新 docs/specs/tools-development.md、docs/specs/settings-development.md、docs/specs/usage-guide.md、internal-plugins/setting/src/views/UsageGuide/tutorialChapters.ts、docs/BUGS.json（BUG-FILE-LOCKSMITH-FOLDER-HANDLE、BUG-INTERCONNECT-TEXT-PREFERRED-ONLY）、tests/regressions/suites.json 与 tests/regressions/README.md（TX-186、TX-187）。
+
+- 验证：改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2047 个文件，66151390 字节，SHA-256 8ba9760c3d73a4b8ab08cf60996817b4ce5dd5c30e010e8ea672466baa7aba69）。
+- 验证：corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过；修改及新增源码/测试文件经 Prettier 格式化与 ESLint 检查零错误零警告。
+- 验证：单测：tests/main/fileLocksmith.test.ts、interconnectCertificate.test.ts、interconnectProtocol.test.ts、interconnectLink.test.ts、interconnectNotification.test.ts 与 clipboardInterconnectEntry.test.ts 共 6 个文件 28 项通过；终版修改后重跑 tests/main/fileLocksmith.test.ts（1 项）通过。
+- 验证：源码 E2E：tests/e2e/interconnect.spec.ts 通过（23.7 秒，归档 .artifacts/runs/2026-12-08T04-09-10-232Z-e2e），验证在配置默认设备时发送文本默认广播至两台在线对端；tests/e2e/file-locksmith.spec.ts 通过（42.5 秒，归档 .artifacts/runs/2026-12-08T04-12-50-834Z-e2e），验证文件锁与仅文件夹 CWD 句柄占用检出、确认结束及空态反馈。
+- 验证：视觉检查 file-locksmith-result.png、file-locksmith-empty.png 与 file-locksmith-folder-handle.png：工具栏芯片、状态文案、进程卡片与“结束进程”按钮排版紧凑清晰，绿勾对齐文本行首，无错误提示或溢出。
+- 验证：build:call-ai、设置插件 vite build、build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 更新 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件）；清理上轮回退与本轮已消费暂存（14346 + 18482 个文件，约 1394.5 MiB）并保留本次回退 update-1796703393918/previous-resources 后，node scripts/verify-portable-preview.cjs 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。
+
 ## 2026-11-30 · 将互联服务与互联传输弹窗改为 TabDo 自绘非抢占式桌面通知，消除 Electron 标题并支持点击直达设置页或传输窗口，并发布 TabDo 1.5.16
 
 记录：[2026-11-30-01-interconnect-notification-popup](../../docs/history/entries/2026-11-30-01-interconnect-notification-popup.json)；版本：1.5.16。

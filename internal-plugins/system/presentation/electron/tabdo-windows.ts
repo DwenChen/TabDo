@@ -231,14 +231,20 @@ export function showAreaRecordingBorder(area: {
   height: number
 }) {
   hideAreaRecordingBorder()
+  const outset = 2
   areaBorder = new BrowserWindow({
-    x: Math.round(area.x) - 3,
-    y: Math.round(area.y) - 3,
-    width: Math.round(area.width) + 6,
-    height: Math.round(area.height) + 6,
+    x: Math.round(area.x) - outset,
+    y: Math.round(area.y) - outset,
+    width: Math.round(area.width) + outset * 2,
+    height: Math.round(area.height) + outset * 2,
     frame: false,
+    thickFrame: false,
+    roundedCorners: false,
+    hasShadow: false,
     transparent: true,
     backgroundColor: '#00000000',
+    resizable: false,
+    movable: false,
     focusable: false,
     skipTaskbar: true,
     show: false,
@@ -248,11 +254,12 @@ export function showAreaRecordingBorder(area: {
   areaBorder.setIgnoreMouseEvents(true)
   areaBorder.setContentProtection(true)
   const window = areaBorder
+  // 使用简洁的 2px 翡翠绿实线边框，去除白色虚线与阴影，且不进入录制画面。
   void window
     .loadURL(
       'data:text/html;charset=utf-8,' +
         encodeURIComponent(
-          '<style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}body{box-sizing:border-box;border:2px dashed white;box-shadow:inset 0 0 0 1px #222}</style>'
+          '<style>html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}div{position:fixed;inset:0;box-sizing:border-box;border:2px solid rgba(16,185,129,0.92);border-radius:2px}</style><div></div>'
         )
     )
     .then(() => {

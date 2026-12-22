@@ -1,0 +1,27 @@
+{
+  "id": "2026-12-22-01-recorder-unified-preview-and-presentation-area",
+  "date": "2026-12-22",
+  "version": null,
+  "summary": "演示录屏新增 Windows 区域录制；快速录屏升级为一体化选区、无倒计时、MP4/GIF 与清晰度切换及录后预览裁剪窗口",
+  "changes": [
+    "演示录屏（internal-plugins/system/presentation）：放开 Windows 平台 area 框选与来源校验（capturePicker.ts、captureSelection.ts、sourceArea.ts 本地化为“区域 W×H”），在 SourceSelector 顶部增加“框选区域录制”入口并在 CapturePicker 中统一使用 TabDo 绿色描边与“确认区域”按钮；因本机无 MSVC 无法重编 wgc-capture.exe，Windows 区域录制复用原生 WGC 整屏捕获与穿透虚线边框（showAreaRecordingBorder），停止时在 register/recording.ts 中通过随包 FFmpeg 按 DIP 与视频像素比例裁剪为精确选区 MP4（偶数像素对齐、yuv420p、faststart），并同步清理边框与状态；重新运行 node scripts/build-presentation.cjs。",
+    "快速录屏（screen-recorder）：新增 src/main/core/recorderWindows.ts（一次性短生命周期 PowerShell/C# 枚举顶层 DWM 可见边界并过滤 DWMWA_CLOAKED=14 挂起窗口）；将 screen-recorder 调整为 mainHide: true 一体化入口（plugin.json、commands.ts、pluginManager.ts、App.vue、ScreenRecorder.vue），移除重复功能码 screen-recorder-region（清单更新为 42 个功能码、16 个分类、31 个普通文字指令）及旧 Vue 抽屉组件（RecorderSettings.vue、RecorderIcon.vue）和倒计时资源（recorder-countdown.html/js）。",
+    "重构 resources/recorder-region.html/js 与 src/main/core/screenRecorder.ts：打开即进入全屏选区覆盖层，随鼠标移动自动感知窗口或全屏、单击锁定、拖动切换为 8 手柄可调自定义区域，悬停工具栏期间冻结目标感知；工具栏保留声音与操作开关，新增 MP4/GIF 二选一、标准/高清清晰度切换及内嵌设置面板（完整保留存储位置、录制质量、圆形/Emoji 点击效果与屏幕取色、五种键帽样式及九宫格位置）；打开设置、目录对话框、原生控件或屏幕取色期间暂停失焦自动取消，取消亦保留期间修改的偏好。",
+    "新增录后无边框预览裁剪窗口（resources/recorder-preview.html/js，参考用户附图，标题“制作MP4”/“制作GIF”，含居中标题与最小化/最大化/关闭按钮、视频画布、左右绿色 || 手柄裁剪条与内侧播放游标、播放/暂停与 MM:SS 时间及“导出并打开所在文件夹”“保存到输出目录”“导出并复制文件”三个操作）；在 src/shared/recorderLayout.ts 中新增 clampTrimRange、formatRecorderTime 与 buildRecorderExportPlan（未裁剪 MP4 无损直存，裁剪 MP4 使用 libx264+faststart，GIF 使用 Lanczos 调色板管线且不放大源尺寸，同参数复用导出缓存）；宿主退出时直接排他保存原始 MP4 不丢失素材。",
+    "更新 tests/main/recorderLayout.test.ts、新增 tests/main/presentationAreaSelection.test.ts 与 tests/e2e/presentation-area.spec.ts，更新 tests/e2e/tools-catalog.spec.ts、tests/e2e/recorder-overlay.spec.ts、tests/e2e/tools-recorder-web.spec.ts、tests/e2e/presentation-recorder.spec.ts 与 tests/regressions/suites.json；同步更新 resources/recorder/README.md、internal-plugins/system/presentation/README.md、docs/specs/tools-catalog.md、docs/specs/tools-development.md、docs/specs/media-tools.md、docs/specs/performance-audit.md、docs/specs/usage-guide.md 与 tutorialChapters.ts。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2050 个文件，66166940 字节，SHA-256 5710dac0f336a3ccf0f0bffcab0851dcf6b7491f5d1b6dc84d3f887d06843a96）。",
+    "corepack pnpm typecheck:node、corepack pnpm typecheck:web、corepack pnpm typecheck:setting 均通过；修改与新增 JS/TS/Vue 文件经 Prettier 格式化与 ESLint（--no-cache --max-warnings=0）零错误零警告；node scripts/build-presentation.cjs 构建通过。",
+    "单测：node scripts/run-tests.cjs unit tests/main/recorderLayout.test.ts tests/main/presentationAreaSelection.test.ts tests/renderer/toolFeatureGroups.test.ts 共 3 个文件 12 项全部通过。",
+    "源码 E2E：tests/e2e/tools-catalog.spec.ts（60s，断言录屏组 ['录屏', '停止录屏'] 与 31 条普通指令，归档 .artifacts/runs/2026-12-22T12-39-05-033Z-e2e）、tests/e2e/tools-recorder-web.spec.ts（36.9s，验证悬停感知窗口、GIF+高清无倒计时录制与有效 GIF89a 导出，归档 .artifacts/runs/2026-12-22T12-45-58-523Z-e2e）、tests/e2e/recorder-overlay.spec.ts（30.6s，验证一体化选区、设置面板、控制条排除、制作MP4 预览导出与资源清理，归档 .artifacts/runs/2026-12-22T12-47-18-595Z-e2e）与 tests/e2e/presentation-area.spec.ts（60s，验证演示录屏框选 区域 360×240、WGC 录制及 FFmpeg 裁剪后 ffprobe 分辨率与时长，归档 .artifacts/runs/2026-12-22T12-55-22-921Z-e2e）均通过。",
+    "视觉检查：已通过子代理与直接读图审查 region-unified.png、region-settings.png、recorder-preview-mp4.png、recorder-preview-gif.png、presentation-source-list.png 与 presentation-area-picker.png；发现并修复了两处细节（展开设置面板时避免遮挡顶部提示条并给路径下拉框增加省略号；将预览播放游标约束至左右绿色手柄内侧以避免 00:00 遮挡左侧 || 纹理），复测截图确认全部清晰无重叠。",
+    "构建：build:call-ai、设置插件 vite build、build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件，回退目录 update-1797944321097/previous-resources）；清理旧回退与已消费暂存后，node scripts/verify-portable-preview.cjs 通过（programFiles: 2145, builtinFiles: 367, mediaFiles: 11842）。"
+  ],
+  "pending": [
+    "tests/e2e/presentation-recorder.spec.ts 前半段（含新增框选区域录制验证）与窗口录制均已执行通过，但后半段既有编辑器播放暂停同步断言（第 749 行，本次未改动播放或编辑器代码）停在 0:04.783（paused: false），未越界修改，留待独立排查。",
+    "多显示器/不同 DPI 缩放组合、真实扬声器/麦克风设备录音及长时区域录制的硬件性能与画质保留人工验收。",
+    "按发布规范未运行未受影响模块的全量回归。"
+  ],
+  "preview": "已同步 .local/portable-preview（版本 1.5.16），保留既有 258 个配置、历史与插件文件。"
+}

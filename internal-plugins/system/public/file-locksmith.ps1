@@ -5,7 +5,9 @@ $ProgressPreference = 'SilentlyContinue'
 
 Add-Type -TypeDefinition @"
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 public static class TabDoRestartManager
 {
@@ -54,6 +56,405 @@ public static class TabDoRestartManager
         ref uint pnProcInfo,
         [In, Out] RM_PROCESS_INFO[] rgAffectedApps,
         out uint lpdwRebootReasons);
+}
+
+public sealed class TabDoHandleMatch
+{
+    public int ProcessId;
+    public string TargetPath;
+}
+
+public static class TabDoHandleScanner
+{
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX
+    {
+        public IntPtr Object;
+        public UIntPtr UniqueProcessId;
+        public UIntPtr HandleValue;
+        public uint GrantedAccess;
+        public ushort CreatorBackTraceIndex;
+        public ushort ObjectTypeIndex;
+        public uint HandleAttributes;
+        public uint Reserved;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct UNICODE_STRING
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    private sealed class HandleTarget
+    {
+        public string OriginalPath;
+        public string NtPath;
+        public bool MatchPrefix;
+    }
+
+    private sealed class QueryWorker
+    {
+        private readonly AutoResetEvent reqEvent = new AutoResetEvent(false);
+        private readonly AutoResetEvent doneEvent = new AutoResetEvent(false);
+        private readonly IntPtr nameBuffer = Marshal.AllocHGlobal(16384);
+        private const int BufferBytes = 16384;
+        private volatile bool stop;
+        private IntPtr pendingHandle = IntPtr.Zero;
+        private string pendingName;
+        private IntPtr threadHandle = IntPtr.Zero;
+        private readonly Thread thread;
+
+        public QueryWorker()
+        {
+            var ready = new ManualResetEventSlim(false);
+            this.thread = new Thread(() =>
+            {
+                try
+                {
+                    uint tid = GetCurrentThreadId();
+                    this.threadHandle = OpenThread(0x001F03FF, false, tid);
+                    ready.Set();
+                    while (!this.stop)
+                    {
+                        this.reqEvent.WaitOne();
+                        if (this.stop) break;
+                        string resolved = null;
+                        IntPtr handle = this.pendingHandle;
+                        // Query name only on disk file handles; pipe handles can block synchronous I/O.
+                        if (handle != IntPtr.Zero && GetFileType(handle) == 1)
+                        {
+                            resolved = GetNtObjectName(handle, this.nameBuffer, BufferBytes);
+                        }
+                        this.pendingName = resolved;
+                        this.doneEvent.Set();
+                    }
+                }
+                catch
+                {
+                    try { this.doneEvent.Set(); } catch { }
+                }
+                finally
+                {
+                    IntPtr th = Interlocked.Exchange(ref this.threadHandle, IntPtr.Zero);
+                    if (th != IntPtr.Zero) CloseHandle(th);
+                    Marshal.FreeHGlobal(this.nameBuffer);
+                    this.reqEvent.Dispose();
+                    this.doneEvent.Dispose();
+                }
+            });
+            this.thread.IsBackground = true;
+            this.thread.Start();
+            ready.Wait();
+            ready.Dispose();
+        }
+
+        public bool TryQueryName(IntPtr handle, out string name)
+        {
+            name = null;
+            this.pendingName = null;
+            this.pendingHandle = handle;
+            this.doneEvent.Reset();
+            this.reqEvent.Set();
+            if (!this.doneEvent.WaitOne(15))
+            {
+                IntPtr th = this.threadHandle;
+                if (th != IntPtr.Zero) CancelSynchronousIo(th);
+                if (!this.doneEvent.WaitOne(40))
+                {
+                    return false;
+                }
+            }
+            name = this.pendingName;
+            return true;
+        }
+
+        public void Retire()
+        {
+            this.stop = true;
+            try { this.reqEvent.Set(); } catch { }
+        }
+    }
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQuerySystemInformation(
+        int SystemInformationClass,
+        IntPtr SystemInformation,
+        int SystemInformationLength,
+        out int ReturnLength);
+
+    [DllImport("ntdll.dll")]
+    private static extern int NtQueryObject(
+        IntPtr Handle,
+        int ObjectInformationClass,
+        IntPtr ObjectInformation,
+        int ObjectInformationLength,
+        out int ReturnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool DuplicateHandle(
+        IntPtr hSourceProcessHandle,
+        IntPtr hSourceHandle,
+        IntPtr hTargetProcessHandle,
+        out IntPtr lpTargetHandle,
+        uint dwDesiredAccess,
+        bool bInheritHandle,
+        uint dwOptions);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr hObject);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    private static extern int GetCurrentProcessId();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateFileW(
+        string lpFileName,
+        uint dwDesiredAccess,
+        uint dwShareMode,
+        IntPtr lpSecurityAttributes,
+        uint dwCreationDisposition,
+        uint dwFlagsAndAttributes,
+        IntPtr hTemplateFile);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetFileType(IntPtr hFile);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenThread(uint dwDesiredAccess, bool bInheritHandle, uint dwThreadId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CancelSynchronousIo(IntPtr hThread);
+
+    private static string GetNtObjectName(IntPtr handle, IntPtr nameBuffer, int bufferBytes)
+    {
+        int returnLength;
+        if (NtQueryObject(handle, 1, nameBuffer, bufferBytes, out returnLength) != 0) return null;
+        var name = Marshal.PtrToStructure<UNICODE_STRING>(nameBuffer);
+        if (name.Length == 0 || name.Buffer == IntPtr.Zero) return null;
+        return Marshal.PtrToStringUni(name.Buffer, name.Length / 2);
+    }
+
+    private static string NormalizeNtDevicePath(string targetPath, IntPtr nameBuffer, int bufferBytes)
+    {
+        // Use backup semantics so both directories and regular files can be opened for path resolution.
+        IntPtr handle = CreateFileW(targetPath, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero);
+        if (handle == IntPtr.Zero || handle == new IntPtr(-1)) return null;
+        try
+        {
+            string ntPath = GetNtObjectName(handle, nameBuffer, bufferBytes);
+            return string.IsNullOrEmpty(ntPath) ? null : ntPath.TrimEnd('\\');
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    private static IntPtr QuerySystemHandleTable()
+    {
+        int bufferSize = 4 * 1024 * 1024;
+        IntPtr buffer = Marshal.AllocHGlobal(bufferSize);
+        try
+        {
+            int returnLength;
+            int status;
+            while ((status = NtQuerySystemInformation(64, buffer, bufferSize, out returnLength)) == unchecked((int)0xC0000004))
+            {
+                Marshal.FreeHGlobal(buffer);
+                buffer = IntPtr.Zero;
+                bufferSize = Math.Max(bufferSize * 2, returnLength + 256 * 1024);
+                buffer = Marshal.AllocHGlobal(bufferSize);
+            }
+            if (status != 0)
+            {
+                Marshal.FreeHGlobal(buffer);
+                return IntPtr.Zero;
+            }
+            return buffer;
+        }
+        catch
+        {
+            if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
+            return IntPtr.Zero;
+        }
+    }
+
+    private static ushort GetFileObjectTypeIndex(IntPtr tableBuffer, IntPtr openFileHandle)
+    {
+        int myPid = GetCurrentProcessId();
+        long count = Marshal.ReadIntPtr(tableBuffer).ToInt64();
+        int headerSize = IntPtr.Size * 2;
+        int entrySize = Marshal.SizeOf<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>();
+        ulong targetHandle = (ulong)openFileHandle.ToInt64();
+        for (long i = 0; i < count; i++)
+        {
+            IntPtr entryPtr = new IntPtr(tableBuffer.ToInt64() + headerSize + i * entrySize);
+            var entry = Marshal.PtrToStructure<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>(entryPtr);
+            if ((int)entry.UniqueProcessId.ToUInt64() == myPid && entry.HandleValue.ToUInt64() == targetHandle)
+            {
+                return entry.ObjectTypeIndex;
+            }
+        }
+        return 0;
+    }
+
+    public static List<TabDoHandleMatch> FindHandleMatches(string[] paths, bool[] isDirectories)
+    {
+        var matches = new List<TabDoHandleMatch>();
+        if (paths == null || isDirectories == null || paths.Length == 0 || paths.Length != isDirectories.Length)
+        {
+            return matches;
+        }
+
+        const int nameBufferBytes = 16384;
+        IntPtr nameBuffer = Marshal.AllocHGlobal(nameBufferBytes);
+        IntPtr tableBuffer = IntPtr.Zero;
+        IntPtr probeHandle = IntPtr.Zero;
+        try
+        {
+            var targets = new List<HandleTarget>();
+            for (int i = 0; i < paths.Length; i++)
+            {
+                string ntPath = NormalizeNtDevicePath(paths[i], nameBuffer, nameBufferBytes);
+                if (string.IsNullOrEmpty(ntPath)) continue;
+                targets.Add(new HandleTarget
+                {
+                    OriginalPath = paths[i],
+                    NtPath = ntPath,
+                    MatchPrefix = isDirectories[i]
+                });
+            }
+            if (targets.Count == 0) return matches;
+
+            // Open a probe file handle before taking the snapshot so its ObjectTypeIndex appears in tableBuffer.
+            probeHandle = CreateFileW("NUL", 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (probeHandle == IntPtr.Zero || probeHandle == new IntPtr(-1))
+            {
+                probeHandle = IntPtr.Zero;
+                return matches;
+            }
+
+            tableBuffer = QuerySystemHandleTable();
+            if (tableBuffer == IntPtr.Zero) return matches;
+
+            ushort fileTypeIndex = GetFileObjectTypeIndex(tableBuffer, probeHandle);
+            CloseHandle(probeHandle);
+            probeHandle = IntPtr.Zero;
+            if (fileTypeIndex == 0) return matches;
+
+            int myPid = GetCurrentProcessId();
+            IntPtr currentProcess = GetCurrentProcess();
+            long count = Marshal.ReadIntPtr(tableBuffer).ToInt64();
+            int headerSize = IntPtr.Size * 2;
+            int entrySize = Marshal.SizeOf<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>();
+
+            var handlesByPid = new Dictionary<int, List<IntPtr>>();
+            for (long i = 0; i < count; i++)
+            {
+                IntPtr entryPtr = new IntPtr(tableBuffer.ToInt64() + headerSize + i * entrySize);
+                var entry = Marshal.PtrToStructure<SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX>(entryPtr);
+                if (entry.ObjectTypeIndex != fileTypeIndex) continue;
+                int pid = (int)entry.UniqueProcessId.ToUInt64();
+                if (pid <= 4 || pid == myPid) continue;
+                List<IntPtr> list;
+                if (!handlesByPid.TryGetValue(pid, out list))
+                {
+                    list = new List<IntPtr>();
+                    handlesByPid[pid] = list;
+                }
+                list.Add((IntPtr)(long)entry.HandleValue.ToUInt64());
+            }
+
+            QueryWorker worker = new QueryWorker();
+            int retiredWorkers = 0;
+            try
+            {
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pair in handlesByPid)
+                {
+                    int pid = pair.Key;
+                    IntPtr hProcess = OpenProcess(0x0040, false, pid);
+                    if (hProcess == IntPtr.Zero) continue;
+                    try
+                    {
+                        foreach (var sourceHandle in pair.Value)
+                        {
+                            IntPtr duplicated;
+                            if (!DuplicateHandle(hProcess, sourceHandle, currentProcess, out duplicated, 0, false, 0))
+                            {
+                                continue;
+                            }
+                            try
+                            {
+                                string resolvedName;
+                                if (!worker.TryQueryName(duplicated, out resolvedName))
+                                {
+                                    worker.Retire();
+                                    retiredWorkers++;
+                                    if (retiredWorkers >= 24)
+                                    {
+                                        worker = null;
+                                        break;
+                                    }
+                                    worker = new QueryWorker();
+                                    continue;
+                                }
+                                if (string.IsNullOrEmpty(resolvedName)) continue;
+                                foreach (var target in targets)
+                                {
+                                    bool matched = target.MatchPrefix
+                                        ? (resolvedName.Equals(target.NtPath, StringComparison.OrdinalIgnoreCase) ||
+                                           resolvedName.StartsWith(target.NtPath + "\\", StringComparison.OrdinalIgnoreCase))
+                                        : resolvedName.Equals(target.NtPath, StringComparison.OrdinalIgnoreCase);
+                                    if (!matched) continue;
+                                    string key = pid + "|" + target.OriginalPath;
+                                    if (seen.Add(key))
+                                    {
+                                        matches.Add(new TabDoHandleMatch
+                                        {
+                                            ProcessId = pid,
+                                            TargetPath = target.OriginalPath
+                                        });
+                                    }
+                                }
+                            }
+                            finally
+                            {
+                                CloseHandle(duplicated);
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        CloseHandle(hProcess);
+                    }
+                    if (retiredWorkers >= 24) break;
+                }
+            }
+            finally
+            {
+                if (worker != null) worker.Retire();
+            }
+        }
+        finally
+        {
+            if (probeHandle != IntPtr.Zero) CloseHandle(probeHandle);
+            if (tableBuffer != IntPtr.Zero) Marshal.FreeHGlobal(tableBuffer);
+            Marshal.FreeHGlobal(nameBuffer);
+        }
+        return matches;
+    }
 }
 "@
 
@@ -244,6 +645,28 @@ function Invoke-Scan {
             $batch = @($directoryFiles[$index..$end])
             $processIds = @(Find-LockingProcessIds -Files $batch -Errors $errors)
             foreach ($processId in $processIds) { Add-LockMatch -LockMap $lockMap -ProcessId $processId -Labels @($directory) }
+        }
+    }
+
+    # Restart Manager rejects directory paths with ERROR_ACCESS_DENIED; scan kernel handles for directories and direct targets as well.
+    $handlePaths = New-Object System.Collections.Generic.List[string]
+    $handleIsDirs = New-Object System.Collections.Generic.List[bool]
+    foreach ($directory in $directories) {
+        $handlePaths.Add($directory)
+        $handleIsDirs.Add($true)
+    }
+    foreach ($file in $files) {
+        $handlePaths.Add($file)
+        $handleIsDirs.Add($false)
+    }
+    if ($handlePaths.Count -gt 0) {
+        try {
+            $handleMatches = [TabDoHandleScanner]::FindHandleMatches($handlePaths.ToArray(), $handleIsDirs.ToArray())
+            foreach ($match in $handleMatches) {
+                Add-LockMatch -LockMap $lockMap -ProcessId $match.ProcessId -Labels @($match.TargetPath)
+            }
+        } catch {
+            # Non-fatal fallback: Restart Manager results are still preserved if handle enumeration fails.
         }
     }
 

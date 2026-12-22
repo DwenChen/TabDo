@@ -1,0 +1,25 @@
+{
+  "id": "2026-12-22-03-revert-presentation-area-launch-speed-and-doc-preview",
+  "date": "2026-12-22",
+  "version": null,
+  "summary": "撤销演示录屏区域录制功能、优化内置工具子组件打开路径，并为文件搜索启用临时常驻声明与轻量化常见文档预览",
+  "changes": [
+    "撤销演示录屏 Windows 区域录制功能：恢复 internal-plugins/system/presentation/electron/electron-env.d.ts、captureSelection.ts、register/capturePicker.ts、register/recording.ts、sourceArea.ts、preload.ts、CapturePicker.tsx、LaunchWindow.tsx、SourceSelector.tsx 与 tests/e2e/presentation-recorder.spec.ts，删除 resources/presentation-picker.html/js、tests/e2e/presentation-area.spec.ts 与 tests/main/presentationAreaSelection.test.ts，清理 eslint.config.mjs、src/main/core/presentationRecorder.ts、tabdo-windows.ts 与 tests/regressions/suites.json；保留 win-window-enum.exe（用于窗口列表枚举加速）与 tabdo-windows.ts/windows.ts 中 2px 翡翠绿实线边框样式；同步更新 presentation/README.md、docs/specs/tools-catalog.md、docs/specs/tools-development.md、docs/specs/usage-guide.md 与 tutorialChapters.ts。",
+    "优化内置工具子组件打开速度：在 src/main/managers/pluginManager.ts 中为 readPluginConfig 增加基于 mtimeMs/size 的有界缓存（上限 64 份）并新增 getPluginConfig 供 src/main/api/renderer/commands.ts 复用；在 src/main/managers/pluginAssemblyCoordinator.ts 中将 requestRendererAck 的两次顺序 executeJavaScript 合并为单次往返；内置 system 插件跳过冗余 get-plugin-mode 跨进程查询并在 resolvePluginUrl 中附加 ?code=<featureCode>，让 internal-plugins/system/src/App.vue 与 dom-ready 并行预取目标异步组件块；internal-plugins/system/public/preload.js 改为在初始化阶段按 URL ?code= 加载 presentation-bridge.cjs（~13ms）与 file-locksmith.cjs（~2ms），保留 tools-files.cjs 在初始化阶段加载以避免跨上下文 require 触发 no access 错误。",
+    "文件搜索临时常驻与轻量化文档预览：在 internal-plugins/system/src/components/LocalSearch.vue 中挂载时调用 window.tabdo.enableTemporaryResident(true) 仅声明支持宿主原生开关（不主动开启、不落盘），退出未中止时撤销声明，并将首次 search() 与 setSubInput 并行执行；在 internal-plugins/system/public/tools-files.cjs 中新增纯 Node 有界 ZIP 中央目录解析器（不整包读入、不落盘解包），支持 PDF（≤50MB 内置查看器 #toolbar=0&navpanes=0&view=FitH，切换/卸载立即置空 iframe）、Word（.docx 与伪装/旧版 .doc 摘要）、PPTX（前 12 页）、XLSX（首表前 80×20 单元格）、ODT、RTF、CSV/TSV 表格与 BOM/UTF-8/GB18030 智能解码（保留 128KiB 文本有界读取与文件夹直接子项预览）；全程采用 Vue 文本插值与原生表格渲染，不使用 v-html；同步修正 LocalSearch.vue 模板中 action 变量遮蔽警告与 file-search-actions.spec.ts 两处函数返回类型。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2058 个文件，66212307 字节，SHA-256 e328b1f5c0a7a4b2c06e0028839ea5fe7a0fe90aa346dc90784d92d58e237a58）。",
+    "corepack pnpm typecheck:node、corepack pnpm typecheck:web、corepack pnpm typecheck:setting 均通过；全部修改的 JS/TS/Vue 文件经 Prettier 与 eslint --no-cache --max-warnings=0 检查零错误零警告。",
+    "单测：node scripts/run-tests.cjs unit tests/main/toolsFiles.test.ts tests/main/localSearchQuery.test.ts tests/main/temporaryResidencyApi.test.ts tests/main/recorderLayout.test.ts 共 4 个文件 33 项全部通过（覆盖 PDF、DOCX、伪装 .doc、XLSX、PPTX、RTF、CSV、UTF-8 截断边界与旧版 .doc 摘要）。",
+    "源码 E2E：tests/e2e/recorder-overlay.spec.ts 通过（24.1s，上轮 25.1s、最初 30.6s）；tests/e2e/tools-catalog.spec.ts 通过（1.0m，42 功能码/31 普通指令/任务栏图标与退出释放）；tests/e2e/file-search-actions.spec.ts 通过（31.1s，验证临时常驻声明 { supported: true, enabled: false } 以及 TXT、DOCX、CSV、PDF 实时预览，归档 .artifacts/runs/2026-12-22T14-27-54-769Z-e2e）。日志观测：创建视图约 139ms、跳过 get-plugin-mode 后 mode 解析 4ms、合并后的 requestRendererAck 单次往返 4–8ms（源码开发模式下首次 Vite 编译仍占主要耗时，E2E 冷开 local-search 约 12.8s–13.3s）。",
+    "视觉检查：直接读图核验 file-search-preview-docx.png（Word 标签、中文段落清晰无重叠）与 file-search-preview-pdf.png（PDF 标签、Chromium 内置查看器完整渲染 PDF 正文与滚动条）。独立 Electron 41 探针确认无需 plugins: true，http:// 加载 file:// PDF 可直接渲染（87% 白色页面像素）。",
+    "完整构建（build:call-ai、设置插件 vite build、build:tools、electron-vite build）通过；已确认源码、规范文档与测试中无演示区域录制残留引用。",
+    "预览同步：用户关闭预览后执行 node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 344 个既有配置与插件文件，校验 2147 个程序文件，回退目录 update-1797950122070/previous-resources）；确认 win-window-enum.exe 保留、presentation-picker.html/js 已移除。"
+  ],
+  "pending": [
+    "生产打包态（无 Vite 首轮编译）的各工具子组件打开耗时与更多真实复杂 Office 文档（含加密、合并单元格、旧版二进制 .doc、大体积 PDF）的预览效果待人工确认。",
+    "按发布规范未运行未受影响模块的全量回归。"
+  ],
+  "preview": "已同步 .local/portable-preview（版本 1.5.16），保留既有 344 个配置、历史与插件文件，并保留最新回退 update-1797950122070/previous-resources 与全部 preservation.json。"
+}

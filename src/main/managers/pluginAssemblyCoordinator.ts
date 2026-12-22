@@ -223,13 +223,9 @@ export class PluginAssemblyCoordinator {
     })
 
     try {
-      // 第一步：通知主渲染“当前装配目标 token”
-      await mainWindow.webContents.executeJavaScript(
-        `window.tabdo?.setAssemblyTarget?.(${JSON.stringify(token)})`
-      )
-      // 第二步：读取主渲染回执 token，确保主/插件视图状态一致
+      // 合并目标设置与回执读取为单次 executeJavaScript，减少主窗口渲染进程往返耗时。
       const returned = await mainWindow.webContents.executeJavaScript(
-        `window.tabdo?.endAssemblyPlugin?.()`
+        `(() => { window.tabdo?.setAssemblyTarget?.(${JSON.stringify(token)}); return window.tabdo?.endAssemblyPlugin?.() })()`
       )
       // 只有 token 一致才允许继续展示/进入插件
       const ok = returned === token

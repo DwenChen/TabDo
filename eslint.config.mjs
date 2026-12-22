@@ -17,7 +17,7 @@ export default defineConfig(
       '!resources/media-worker.cjs',
       '!resources/recorder-effects.js',
       '!resources/recorder-effects-preload.cjs',
-      '!resources/recorder-countdown.js',
+      '!resources/recorder-preview.js',
       '!resources/recorder-region.js',
       '!resources/recorder-preload.cjs',
       '.local/**',

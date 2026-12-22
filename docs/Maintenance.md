@@ -6,7 +6,7 @@
 
 1. **建立上下文**：检查 `git status`、当前分支与已有未提交改动（保留有效修改）；阅读 [项目报告](Project.md)、[改动索引](generated/CHANGES.md)、[Bug 台账](generated/BUGS.md) 及受影响专题文档（`docs/specs/`）。
 2. **改动前备份**：执行 `pnpm backup` 生成 `.backup/project_latest.tar.gz` 并完成完整性校验（仅保留单份最新备份）。
-3. **实施与补充测试**：在规范目录内修改源码或配置，同步补充或更新 `tests/` 中受影响的单元测试与源码 Electron E2E 用例。
+3. **实施与同步维护测试**：在规范目录内修改源码或配置，同步补充、修订或清理 `tests/` 中受影响的单元测试与源码 Electron E2E 用例；若功能、入口、选择器、文案或默认行为已合并、撤销或移除，须在同轮移除陈旧断言与过时夹具，并同步更新 `tests/regressions/suites.json` 与 [回归分组说明](../tests/regressions/README.md)（细则见 [测试指南](../tests/README.md#测试集修订与清理规范)）。
 4. **本地验证**：运行 `pnpm typecheck`、`pnpm typecheck:setting`、`pnpm lint`，以及与本次改动相关的单元测试和受影响 E2E 文件。
    - 测试通过 `pnpm test` 与 `pnpm test:e2e` 运行，日志、参数与真实退出码自动归档至 `.artifacts/runs/`（失败同样保留）。
    - 涉及界面改动时，等待稳定正文后直接捕获插件 `WebContentsView` 可见区域截图完成视觉检查，并将观察结果记入当轮记录。

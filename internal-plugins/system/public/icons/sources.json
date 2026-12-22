@@ -189,13 +189,6 @@
       "color": "#cf4b65"
     },
     {
-      "code": "screen-recorder-region",
-      "name": "区域录屏",
-      "group": "录屏",
-      "icon": "scan",
-      "color": "#cf4b65"
-    },
-    {
       "code": "screen-recorder-stop",
       "name": "停止录屏",
       "group": "录屏",

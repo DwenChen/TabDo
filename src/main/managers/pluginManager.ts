@@ -131,6 +131,10 @@ export interface PluginUpgradeRelaunchContext {
 export class PluginManager {
   private readonly runtimeUsers = new Map<string, number>()
   private readonly pendingPreloads = new Map<string, Promise<void>>()
+  private readonly pluginConfigCache = new Map<
+    string,
+    { mtimeMs: number; size: number; config: any }
+  >()
 
   /**
    * 为一次显式后台能力调用持有运行时，最后一个调用结束后退役隐藏页面。
@@ -215,11 +219,40 @@ export class PluginManager {
   }
 
   /**
-   * 读取 plugin.json 配置
+   * 读取并按 mtime/size 有界缓存 plugin.json 配置，避免单次启动重复同步解析。
+   * @param pluginPath 插件根目录绝对路径。
+   * @returns 解析后的插件清单对象（只读使用）。
+   * @throws 清单不存在或 JSON 非法时抛出。
    */
   private readPluginConfig(pluginPath: string): any {
     const pluginJsonPath = path.join(pluginPath, 'plugin.json')
-    return JSON.parse(fsSync.readFileSync(pluginJsonPath, 'utf-8'))
+    const stat = fsSync.statSync(pluginJsonPath)
+    const cached = this.pluginConfigCache.get(pluginPath)
+    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+      return cached.config
+    }
+    const config = JSON.parse(fsSync.readFileSync(pluginJsonPath, 'utf-8'))
+    // 有界缓存最多保留 64 份不可变清单，防止开发期反复挂载造成内存增长。
+    if (this.pluginConfigCache.size >= 64) {
+      const oldestKey = this.pluginConfigCache.keys().next().value
+      if (oldestKey !== undefined) this.pluginConfigCache.delete(oldestKey)
+    }
+    this.pluginConfigCache.set(pluginPath, { mtimeMs: stat.mtimeMs, size: stat.size, config })
+    return config
+  }
+
+  /**
+   * 供启动器复用的 plugin.json 缓存读取入口。
+   * @param pluginPath 插件根目录绝对路径。
+   * @returns 解析后的清单对象；读取失败时返回 null。
+   */
+  public getPluginConfig(pluginPath: string): any {
+    try {
+      return this.readPluginConfig(pluginPath)
+    } catch (error) {
+      console.error('[Plugin] 读取 plugin.json 失败:', error)
+      return null
+    }
   }
 
   /**
@@ -308,10 +341,9 @@ export class PluginManager {
         'folder-break': 180,
         'file-renamer': 580,
         'file-locksmith': 540,
-        'screen-recorder': 380,
+        'screen-recorder': 0,
         'presentation-recorder': 0,
         'presentation-editor': 680,
-        'screen-recorder-region': 0,
         'screen-recorder-stop': 0,
         'image-batch': 540,
         'image-batch-folder': 540,
@@ -353,10 +385,19 @@ export class PluginManager {
    * @param isDevelopment 是否以开发模式运行插件
    * @returns 插件入口 URL 及无界面插件标记
    */
+  /**
+   * 解析插件入口 URL，内置工具附加目标功能码以便并行预取对应异步组件块。
+   * @param pluginPath 插件文件所在目录
+   * @param pluginConfig 插件配置
+   * @param isDevelopment 是否以开发模式运行插件
+   * @param featureCode 可选的目标功能码
+   * @returns 插件入口 URL 及无界面插件标记
+   */
   private resolvePluginUrl(
     pluginPath: string,
     pluginConfig: any,
-    isDevelopment: boolean
+    isDevelopment: boolean,
+    featureCode?: string
   ): { pluginUrl: string; isConfigHeadless: boolean } {
     const isConfigHeadless = !pluginConfig.main
 
@@ -364,6 +405,7 @@ export class PluginManager {
       console.log('[Plugin] 检测到无界面插件(Config):', pluginConfig.name)
       return { pluginUrl: pathToFileURL(hideWindowHtml).href, isConfigHeadless }
     }
+    let rawUrl: string
     if (isDevelopment) {
       // E2E 使用独立端口，避免占用日常设置插件开发服务器的 5177 端口。
       const developmentMain =
@@ -374,17 +416,30 @@ export class PluginManager {
             : pluginConfig.development?.main
       if (developmentMain) {
         console.log('[Plugin] 开发中插件，使用 development.main:', developmentMain)
-        return { pluginUrl: developmentMain, isConfigHeadless }
+        rawUrl = developmentMain
+      } else if (pluginConfig.main.startsWith('http')) {
+        console.log('[Plugin] 网络插件:', pluginConfig.main)
+        rawUrl = pluginConfig.main
+      } else {
+        rawUrl = pathToFileURL(path.join(pluginPath, pluginConfig.main)).href
+      }
+    } else if (pluginConfig.main.startsWith('http')) {
+      console.log('[Plugin] 网络插件:', pluginConfig.main)
+      rawUrl = pluginConfig.main
+    } else {
+      rawUrl = pathToFileURL(path.join(pluginPath, pluginConfig.main)).href
+    }
+    // 仅为内置工具附加 code 查询参数，让 App.vue 与 dom-ready 并行预取单个目标子组件。
+    if (pluginConfig.name === 'system' && featureCode) {
+      try {
+        const parsed = new URL(rawUrl)
+        parsed.searchParams.set('code', featureCode)
+        return { pluginUrl: parsed.href, isConfigHeadless }
+      } catch {
+        // 保留原始地址避免异常 URL 阻断加载。
       }
     }
-    if (pluginConfig.main.startsWith('http')) {
-      console.log('[Plugin] 网络插件:', pluginConfig.main)
-      return { pluginUrl: pluginConfig.main, isConfigHeadless }
-    }
-    return {
-      pluginUrl: pathToFileURL(path.join(pluginPath, pluginConfig.main)).href,
-      isConfigHeadless
-    }
+    return { pluginUrl: rawUrl, isConfigHeadless }
   }
 
   /**
@@ -793,7 +848,10 @@ export class PluginManager {
     // 恢复显示时关闭节流
     this.applyBackgroundThrottlingByPolicy(view, pluginPath, false)
 
-    const mode = await this.getPluginMode(view.webContents, featureCode)
+    // 内置工具全部采用 ui 模式，无需跨进程等待 get-plugin-mode 回执。
+    const mode = isToolsPluginPath(pluginPath)
+      ? 'ui'
+      : await this.getPluginMode(view.webContents, featureCode)
 
     // await 之后检查装配会话是否仍然有效
     if (assembly && !this.assemblyCoordinator.isActiveSession(assembly)) {
@@ -889,7 +947,12 @@ export class PluginManager {
       const pluginConfig = this.readPluginConfig(pluginPath)
       const isDevelopment = !!pluginInfoFromDB?.isDevelopment
       const effectiveName = pluginInfoFromDB?.name || pluginConfig.name
-      const { pluginUrl } = this.resolvePluginUrl(pluginPath, pluginConfig, isDevelopment)
+      const { pluginUrl } = this.resolvePluginUrl(
+        pluginPath,
+        pluginConfig,
+        isDevelopment,
+        featureCode
+      )
 
       const preloadPath = pluginConfig.preload
         ? path.join(pluginPath, pluginConfig.preload)
@@ -1915,7 +1978,11 @@ export class PluginManager {
     assembly?: AssemblySession,
     resolvedMode?: string
   ): Promise<void> {
-    const mode = resolvedMode ?? (await this.getPluginMode(view.webContents, featureCode))
+    const mode =
+      resolvedMode ??
+      (isToolsPluginPath(pluginPath)
+        ? 'ui'
+        : await this.getPluginMode(view.webContents, featureCode))
     console.log('[Plugin] 插件模式:', {
       assemblyId: assembly?.id,
       pluginPath,
@@ -2376,7 +2443,8 @@ export class PluginManager {
       const { pluginUrl, isConfigHeadless } = this.resolvePluginUrl(
         pluginPath,
         pluginConfig,
-        isDevelopment
+        isDevelopment,
+        featureCode
       )
 
       if (isConfigHeadless) {

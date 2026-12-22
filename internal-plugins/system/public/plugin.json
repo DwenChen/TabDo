@@ -532,23 +532,6 @@
       "explain": "录屏",
       "icon": "icons/screen-recorder.png",
       "window": {
-        "position": "cursor",
-        "resizable": true,
-        "height": 440
-      },
-      "platform": [
-        "win32"
-      ],
-      "cmds": [
-        "录屏"
-      ],
-      "group": "录屏"
-    },
-    {
-      "code": "screen-recorder-region",
-      "explain": "区域录屏",
-      "icon": "icons/screen-recorder-region.png",
-      "window": {
         "position": "fixed",
         "resizable": false
       },
@@ -557,7 +540,7 @@
       ],
       "mainHide": true,
       "cmds": [
-        "区域录屏"
+        "录屏"
       ],
       "group": "录屏"
     },

@@ -58,7 +58,7 @@ test('文件占用从真实文件匹配列出锁进程并在二次确认后结�
     })
     const app = application
     const main = await app.firstWindow()
-    await expect(main.locator('.plugin-host')).toBeAttached()
+    await expect(main.locator('.plugin-host')).toBeAttached({ timeout: 20000 })
     // 外部桌面焦点变化不关闭测试窗口，显式关闭仍按正常生命周期执行。
     await app.evaluate(({ app }) => {
       const manager = process.mainModule!.require(
@@ -121,7 +121,9 @@ test('文件占用从真实文件匹配列出锁进程并在二次确认后结�
     const page: Page = app
       .context()
       .pages()
-      .find((candidate) => !candidate.isClosed() && candidate.url().startsWith('http://127.0.0.1:15178'))!
+      .find(
+        (candidate) => !candidate.isClosed() && candidate.url().startsWith('http://127.0.0.1:15178')
+      )!
 
     await expect(page.locator('.lock-page')).toBeAttached()
     await expect(page.locator('.lock-process').first()).toContainText('powershell', {
@@ -142,6 +144,82 @@ test('文件占用从真实文件匹配列出锁进程并在二次确认后结�
     await expect.poll(() => holder!.exitCode !== null, { timeout: 30000 }).toBe(true)
     await expect(page.locator('.lock-empty')).toContainText('没有进程占用', { timeout: 30000 })
     await page.screenshot({ path: testInfo.outputPath('file-locksmith-empty.png') })
+
+    // 文件夹内所有文件均未被锁定时，仍必须检出占用文件夹本身的进程（如工作目录句柄）。
+    const dirOnlyFolder = path.join(temporary, 'dir-handle-only')
+    const dirOnlySub = path.join(dirOnlyFolder, 'inner')
+    await fs.mkdir(dirOnlySub, { recursive: true })
+    await fs.writeFile(path.join(dirOnlySub, 'unlocked.txt'), 'not locked')
+    let dirHolder: ChildProcess | undefined
+    try {
+      dirHolder = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep 40'],
+        { cwd: dirOnlySub, windowsHide: true, stdio: 'ignore' }
+      )
+      await new Promise((resolve) => setTimeout(resolve, 1200))
+
+      await main.evaluate(
+        async ({ plugin, dirOnlyFolder, dirOnlyName }) => {
+          await window.tabdo.launch({
+            path: plugin!.path,
+            type: 'plugin',
+            featureCode: 'file-locksmith',
+            name: '文件占用',
+            cmdType: 'files',
+            param: {
+              type: 'files',
+              payload: [{ path: dirOnlyFolder, name: dirOnlyName, isDirectory: true }]
+            }
+          })
+        },
+        { plugin, dirOnlyFolder, dirOnlyName: path.basename(dirOnlyFolder) }
+      )
+
+      await expect
+        .poll(
+          () =>
+            app
+              .context()
+              .pages()
+              .filter(
+                (candidate) =>
+                  !candidate.isClosed() && candidate.url().startsWith('http://127.0.0.1:15178')
+              )
+              .some((candidate) => candidate !== page),
+          { timeout: 30000 }
+        )
+        .toBe(true)
+      const dirPage: Page = app
+        .context()
+        .pages()
+        .find(
+          (candidate) =>
+            !candidate.isClosed() &&
+            candidate.url().startsWith('http://127.0.0.1:15178') &&
+            candidate !== page
+        )!
+
+      await expect(dirPage.locator('.lock-process').first()).toContainText('powershell', {
+        timeout: 30000
+      })
+      await expect(dirPage.locator('.process-files')).toContainText('dir-handle-only')
+      await expect(dirPage.locator('.lock-errors')).toHaveCount(0)
+      await dirPage.waitForTimeout(400)
+      await dirPage.screenshot({ path: testInfo.outputPath('file-locksmith-folder-handle.png') })
+
+      const dirKillButton = dirPage.locator('.kill-button').first()
+      await dirKillButton.click()
+      await expect(dirKillButton).toHaveText('确认结束')
+      await dirKillButton.click()
+
+      await expect.poll(() => dirHolder!.exitCode !== null, { timeout: 30000 }).toBe(true)
+      await expect(dirPage.locator('.lock-empty')).toContainText('没有进程占用这些文件或文件夹', {
+        timeout: 30000
+      })
+    } finally {
+      dirHolder?.kill()
+    }
   } finally {
     await fs.writeFile(testInfo.outputPath('file-locksmith.log'), logs.join(''))
     holder?.kill()

@@ -1,0 +1,26 @@
+{
+  "id": "2026-12-22-02-recorder-performance-and-border",
+  "date": "2026-12-22",
+  "version": null,
+  "summary": "快速录屏与演示录屏区域选择启动性能优化、预览窗默认尺寸收敛及区域录制翡翠绿实线边框优化",
+  "changes": [
+    "新增无常驻轻量原生窗口枚举器 scripts/win-window-enum.cs 与 scripts/build-win-window-enum.cjs，使用 Windows 自带 .NET Framework csc.exe 构建 resources/win-window-enum.exe（5632 字节，支持 list/bounds/front、Per-Monitor DPI v2 与 DWMWA_CLOAKED=14 挂起过滤，实测热调用约 96ms、闲置 0MB 内存），替换原先每次启动约 946ms–1500ms 的 PowerShell + Add-Type 编译路径；在 package.json 的 dev:tools、test:e2e、build:tools 中接入构建，并更新 src/main/core/recorderWindows.ts 与 internal-plugins/system/presentation/electron/ipc/windowsCaptureWorker.ts（缺失 exe 时回退 PowerShell）；capturePickerSources.ts 并行执行 getDesktopSources 与窗口枚举并排除自身选择器 HWND。",
+    "快速录屏直启与异步窗口推送：从 src/main/api/renderer/commands.ts 隐藏 Vue 视图分流列表中移除 screen-recorder / screen-recorder-stop，在 src/main/api/renderer/systemCommands.ts 中新增 handleScreenRecorder / handleScreenRecorderStop（直接隐藏主窗口、复用 src/main/core/pluginTheme.ts 读取主题色并移除未使用的 nativeTheme 导入、经 lmdbInstance 读写 recorder-preferences 并调用 startRecorder/stopRecorder）；src/main/core/screenRecorder.ts 先弹出全屏选区再异步推送 recorder:region-windows，resources/recorder-preload.cjs 暴露 onWindows，resources/recorder-region.js 记录 lastPointer 并在窗口列表到达后立即刷新命中高亮。",
+    "收敛快速录屏预览窗口默认尺寸：src/main/core/screenRecorder.ts 的 openPreviewWindow() 改为按当前显示器工作区约束画布上限（宽度 420–720 / 工作区 50%，高度 240–440 / 工作区 58% 扣除工具栏 138px）且不放大超过 1:1，窗口最小 460×300，消除高分辨率视频默认撑满桌面的问题。",
+    "演示录屏区域选择启动加速：internal-plugins/system/presentation/electron/ipc/register/capturePicker.ts 先创建覆盖层再异步推送 capture-picker-windows（preload.ts 与 electron-env.d.ts 暴露 onCapturePickerWindows，CapturePicker.tsx 订阅并从双 rAF 改为单 rAF）；新增零依赖静态页面 resources/presentation-picker.html 与 resources/presentation-picker.js（复用 presentation-overlay.cjs，支持悬停高亮、拖动/8 手柄缩放、确认区域/重新选择来源、Enter/Esc/右键），在 src/main/core/presentationRecorder.ts 注入 pickerHtml 并由 tabdo-windows.ts 直接 loadFile，跳过完整 React/HeroUI/PixiJS SPA 加载；eslint.config.mjs 为该静态脚本补充忽略与 JSDoc 规则；LaunchWindow.tsx 的 handlePickArea 在非准备/非倒计时态跳过 cancelRecordingStart，在非 macOS 平台跳过 preparePermissions。",
+    "重设计区域录制边框（tabdo-windows.ts 与 windows.ts 的 showAreaRecordingBorder）：改为 outset=2、frame:false、thickFrame:false、roundedCorners:false、hasShadow:false、resizable:false、movable:false、transparent:true，CSS 使用 2px 翡翠绿实线 rgba(16,185,129,0.92)（border-radius:2px），去除白色虚线与阴影；在 internal-plugins/system/presentation/electron/ipc/recording/windows.ts 异常退出回调补充退出码与输出日志以便排障。",
+    "更新 tests/e2e/presentation-area.spec.ts（改用 webContents.getAllWebContents() 定位 SessionWindow 边框窗口，校验无阴影、solid、颜色、无 boxShadow 及高 DPI 吸附后 1–2.5px 宽度）与 tests/e2e/recorder-overlay.spec.ts；同步更新 resources/recorder/README.md、internal-plugins/system/presentation/README.md、docs/specs/media-tools.md 与 docs/specs/tools-development.md。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2052 个文件，66194220 字节，SHA-256 67e73c1b277e2135427d75e9dc48d50157cac9611213e0fc35a62c2f586acf27）。",
+    "node scripts/build-presentation.cjs 构建通过；corepack pnpm typecheck:node、corepack pnpm typecheck:web、corepack pnpm typecheck:setting 均通过；改动文件经 Prettier 与 eslint --no-cache --max-warnings=0 检查零错误零警告（含修复 systemCommands.ts 主题色键误写 themePrimaryColor 为复用 pluginTheme.ts）。",
+    "性能对比与源码 E2E：tests/e2e/recorder-overlay.spec.ts 通过（25.1s，优化前 30.6s；预览窗口尺寸 518×460，优化前约 960×778；冷启动录屏命令主进程分发约 24ms、冷启动至选区约 1688ms）；tests/e2e/tools-recorder-web.spec.ts 通过（31.3s，优化前 36.9s）；tests/e2e/presentation-area.spec.ts 最终通过（1.0m，区域选择打开耗时 PERF presentation-area-open-ms=891，优化前 1430ms，归档 .artifacts/runs/2026-12-22T13-40-34-567Z-e2e）。此前曾因 BrowserWindow.getAllWindows() 不返回 SessionWindow 子类导致边框轮询超时，改为 webContents.getAllWebContents() 并适配高 DPI 吸附宽度（1.45455px）后稳定通过。",
+    "视觉检查：已直接读图核验 recorder-preview-mp4.png（紧凑居中、双绿色 || 手柄与游标清晰无重叠）及区域录制边框截图 test-failed-2.png（.artifacts/runs/2026-12-22T13-26-32-726Z-e2e，2px 翡翠绿实线边框锐利清晰、无白色虚线与阴影）。",
+    "完整构建（build:call-ai、设置插件 vite build、build:tools、electron-vite build）通过；node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 290 个既有配置与插件文件，校验 2149 个程序文件，回退目录 update-1797947028979/previous-resources）；确认 win-window-enum.exe（5632B）、presentation-picker.html（4474B）、presentation-picker.js（9903B）已物理展开至 resources/app.asar.unpacked/resources/。"
+  ],
+  "pending": [
+    "未在闲置无 UWP 扫描干扰的真实桌面下单独复测热启动体感延迟，以及多显示器/不同 DPI 缩放组合下的区域录制边框与预览窗口尺寸表现。",
+    "按发布规范未运行未受影响模块的全量回归；前一轮记录的 presentation-recorder.spec.ts 第 749 行既有编辑器播放暂停同步断言问题未在本轮越界修改。"
+  ],
+  "preview": "已同步 .local/portable-preview（版本 1.5.16），保留既有 290 个配置、历史与插件文件，并保留最新回退 update-1797947028979/previous-resources 与全部 preservation.json。"
+}

@@ -1,0 +1,25 @@
+{
+  "id": "2026-12-08-01-locksmith-folder-handle-and-interconnect-text-broadcast",
+  "date": "2026-12-08",
+  "version": null,
+  "summary": "修复“文件占用”审查文件夹时遗漏文件夹本身句柄的问题，并将剪贴板/悬浮中转文本互联传输改为默认发送到所有已连接设备",
+  "changes": [
+    "internal-plugins/system/public/file-locksmith.ps1 新增 TabDoHandleScanner（基于 NtQuerySystemInformation(SystemExtendedHandleInformation)、独立 QueryWorker 与 CancelSynchronousIo 超时隔离），在 Restart Manager 文件批查询外补充扫描指向所选文件夹及子目录（与直接文件）的打开内核句柄（如工作目录 CWD、目录句柄或目录监听），解决文件夹内文件未锁定时仍无法删除却显示无占用的问题。",
+    "internal-plugins/system/src/components/FileLocksmith.vue 新增 scanFailed 状态避免扫描失败时误显成功空态，并在仅选文件夹且 scannedFiles=0 时提示“已检查所选文件夹”及“没有进程占用这些文件或文件夹”。",
+    "src/main/core/interconnect/service.ts 提取 getOnlinePairedDevices 与 broadcastClipboardText，将 sendEntry（type === 'text'）与 transferFromInput 的文本分支由 pickTargetDevice() 改为默认发送到全部支持剪贴板同步的已配对在线设备，多设备接收时返回“所有已连接设备（N 台）”；图片与文件传输保持多设备选择及默认设备排序。",
+    "新增单测 tests/main/fileLocksmith.test.ts，扩展 tests/e2e/file-locksmith.spec.ts 与 tests/e2e/interconnect.spec.ts，并同步更新 docs/specs/tools-development.md、docs/specs/settings-development.md、docs/specs/usage-guide.md、internal-plugins/setting/src/views/UsageGuide/tutorialChapters.ts、docs/BUGS.json（BUG-FILE-LOCKSMITH-FOLDER-HANDLE、BUG-INTERCONNECT-TEXT-PREFERRED-ONLY）、tests/regressions/suites.json 与 tests/regressions/README.md（TX-186、TX-187）。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2047 个文件，66151390 字节，SHA-256 8ba9760c3d73a4b8ab08cf60996817b4ce5dd5c30e010e8ea672466baa7aba69）。",
+    "corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过；修改及新增源码/测试文件经 Prettier 格式化与 ESLint 检查零错误零警告。",
+    "单测：tests/main/fileLocksmith.test.ts、interconnectCertificate.test.ts、interconnectProtocol.test.ts、interconnectLink.test.ts、interconnectNotification.test.ts 与 clipboardInterconnectEntry.test.ts 共 6 个文件 28 项通过；终版修改后重跑 tests/main/fileLocksmith.test.ts（1 项）通过。",
+    "源码 E2E：tests/e2e/interconnect.spec.ts 通过（23.7 秒，归档 .artifacts/runs/2026-12-08T04-09-10-232Z-e2e），验证在配置默认设备时发送文本默认广播至两台在线对端；tests/e2e/file-locksmith.spec.ts 通过（42.5 秒，归档 .artifacts/runs/2026-12-08T04-12-50-834Z-e2e），验证文件锁与仅文件夹 CWD 句柄占用检出、确认结束及空态反馈。",
+    "视觉检查 file-locksmith-result.png、file-locksmith-empty.png 与 file-locksmith-folder-handle.png：工具栏芯片、状态文案、进程卡片与“结束进程”按钮排版紧凑清晰，绿勾对齐文本行首，无错误提示或溢出。",
+    "build:call-ai、设置插件 vite build、build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 更新 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件）；清理上轮回退与本轮已消费暂存（14346 + 18482 个文件，约 1394.5 MiB）并保留本次回退 update-1796703393918/previous-resources 后，node scripts/verify-portable-preview.cjs 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。"
+  ],
+  "pending": [
+    "用户确认暂不在呼叫AI中集成无头浏览器项目 lightpanda-io/browser（官方无 Windows 原生二进制，需依赖 WSL2/Docker 且协议为 AGPL-3.0）。",
+    "真实跨用户/提权进程对文件夹的目录句柄占用及免安装预览中多台真实设备点击剪贴板文本 ⇗ 按钮的体验保留人工验收。"
+  ],
+  "preview": "已同步 .local/portable-preview（版本 1.5.16），保留既有 258 个配置、历史与插件文件。"
+}

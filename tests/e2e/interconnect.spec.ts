@@ -692,22 +692,13 @@ test('互联服务完成配对、剪贴板同步、双向文件传输并显示�
     const receivedStat = await fs.stat(receivedPath)
     expect(Date.now() - receivedStat.mtimeMs).toBeLessThan(5 * 60 * 1000)
 
-    // 接收完成通知使用 TabDo 弹窗并在进窗上方避让显示，点击后可直接打开互联传输窗口。
-    const transferNotice = await findDataPageWithText(app, '已接收', 10000)
-    expect(transferNotice).toBeTruthy()
-    await expect(transferNotice!.getByText('TabDo', { exact: true })).toBeVisible()
-    await expect(transferNotice!.getByText('Electron', { exact: false })).toHaveCount(0)
-    await expect(transferNotice!.getByText('点击打开「互联传输」窗口')).toBeVisible()
-    await transferNotice!.screenshot({
-      path: testInfo.outputPath('interconnect-notify-transfer.png')
-    })
+    // 正常接收文件时进度窗已自动展示完成态与“打开位置”，不再多余弹出打开传输窗口的通知。
+    const redundantNotice = await findDataPageWithText(app, '已接收', 1500)
+    expect(redundantNotice).toBeUndefined()
+    await expect(progress.getByText('from-peer.txt')).toBeVisible()
+    await expect(progress.getByRole('button', { name: '打开位置' })).toBeVisible()
     await progress.close()
     await expect.poll(() => progress.isClosed(), { timeout: 10000 }).toBe(true)
-    await transferNotice!.locator('#card').click()
-    await expect.poll(() => transferNotice!.isClosed(), { timeout: 10000 }).toBe(true)
-    const reopenedPanel = await findDataPageWithText(app, 'from-peer.txt', 10000)
-    expect(reopenedPanel).toBeTruthy()
-    await expect(reopenedPanel!.getByText('互联传输')).toBeVisible()
 
     // 对端提前断开时必须判定失败，不能把截断文件当成已完成落盘。
     const truncatedContent = Buffer.from('truncated payload')
@@ -754,6 +745,23 @@ test('互联服务完成配对、剪贴板同步、双向文件传输并显示�
       path: testInfo.outputPath('interconnect-transfer-interrupted.png')
     })
 
+    // 接收失败通知使用 TabDo 弹窗并在进度窗上方避让显示，点击后可直接打开互联传输窗口。
+    const transferNotice = await findDataPageWithText(app, '互联传输失败', 10000)
+    expect(transferNotice).toBeTruthy()
+    await expect(transferNotice!.getByText('TabDo', { exact: true })).toBeVisible()
+    await expect(transferNotice!.getByText('Electron', { exact: false })).toHaveCount(0)
+    await expect(transferNotice!.getByText('点击打开「互联传输」窗口')).toBeVisible()
+    await transferNotice!.screenshot({
+      path: testInfo.outputPath('interconnect-notify-transfer.png')
+    })
+    await interruptedPanel!.close()
+    await expect.poll(() => interruptedPanel!.isClosed(), { timeout: 10000 }).toBe(true)
+    await transferNotice!.locator('#card').click()
+    await expect.poll(() => transferNotice!.isClosed(), { timeout: 10000 }).toBe(true)
+    const reopenedPanel = await findDataPageWithText(app, 'truncated.bin', 10000)
+    expect(reopenedPanel).toBeTruthy()
+    await expect(reopenedPanel!.getByText('互联传输')).toBeVisible()
+
     // 设置页不再展示发送与接收记录，任务改由互联传输面板承担。
     await expect(settings.getByText('暂无传输任务')).toHaveCount(0)
 
@@ -779,6 +787,46 @@ test('互联服务完成配对、剪贴板同步、双向文件传输并显示�
     // 恢复默认设置，避免把测试偏好留给后续人工验收。
     await settings.evaluate(
       async () => await window.tabdo.internal.interconnectSaveConfig({ autoAcceptPairing: false })
+    )
+
+    // 即使配置了默认设备，文本条目互联传输仍应默认发送到所有已配对在线设备。
+    await settings.evaluate(
+      async (preferredDeviceId) =>
+        await window.tabdo.internal.interconnectSaveConfig({ preferredDeviceId }),
+      peer.deviceId
+    )
+    const broadcastEntryResult = await app.evaluate(async ({ app: electronApp }) => {
+      const service = process.mainModule!.require(
+        electronApp.getAppPath() + '/src/main/core/interconnect/service.ts'
+      ).default
+      return service.sendEntry({ type: 'text', text: 'Broadcast entry text' })
+    })
+    expect(broadcastEntryResult.success).toBe(true)
+    expect(broadcastEntryResult.deviceName).toBe('所有已连接设备（2 台）')
+    await expect
+      .poll(
+        async () =>
+          (
+            await connection.waitFor(
+              'kdeconnect.clipboard',
+              (packet) => packet.body.content === 'Broadcast entry text'
+            )
+          ).body.content
+      )
+      .toBe('Broadcast entry text')
+    await expect
+      .poll(
+        async () =>
+          (
+            await secondConnection!.waitFor(
+              'kdeconnect.clipboard',
+              (packet) => packet.body.content === 'Broadcast entry text'
+            )
+          ).body.content
+      )
+      .toBe('Broadcast entry text')
+    await settings.evaluate(
+      async () => await window.tabdo.internal.interconnectSaveConfig({ preferredDeviceId: '' })
     )
 
     const choicePromise = app.evaluate(

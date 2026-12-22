@@ -2,6 +2,8 @@ import { expect, test, _electron as electron, type ElectronApplication } from '@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import AdmZip from 'adm-zip'
+import PDFDocument from 'pdfkit'
 
 test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserName: _browserName }, testInfo) => {
   test.skip(process.platform !== 'win32', '验证 Windows 文件剪贴板及资源管理器路由')
@@ -9,11 +11,54 @@ test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserN
   const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'tabdo-file-search-'))
   const searchFile = path.join(temporary, '搜索界面.txt')
   const secondSearchFile = path.join(temporary, '搜索界面第二项.txt')
+  const docxFile = path.join(temporary, '项目方案.docx')
+  const xlsxFile = path.join(temporary, '宽长报表.xlsx')
+  const csvFile = path.join(temporary, '统计表.csv')
+  const pdfFile = path.join(temporary, '产品手册.pdf')
   let application: ElectronApplication | undefined
   const logs: string[] = []
   try {
     await fs.writeFile(searchFile, '文件搜索预览夹具')
     await fs.writeFile(secondSearchFile, '批量复制夹具')
+    await fs.writeFile(
+      csvFile,
+      '模块,状态,说明\n文件搜索,已完成,支持文档预览\nPDF预览,正常,内置查看器\n'
+    )
+    // 构造 16 列 × 60 行的宽长工作表，核验横向滚动条无需下滑到底即可出现。
+    const xlsx = new AdmZip()
+    const colLetters = (index: number): string => String.fromCharCode(65 + index)
+    const rowXml = Array.from({ length: 60 }, (_, r) => {
+      const cells = Array.from({ length: 16 }, (_, c) => {
+        const text = r === 0 ? `表头列_${c + 1}_字段名` : `第${r}行_第${c + 1}列数值`
+        return `<c r="${colLetters(c)}${r + 1}" t="inlineStr"><is><t>${text}</t></is></c>`
+      }).join('')
+      return `<row r="${r + 1}">${cells}</row>`
+    }).join('')
+    xlsx.addFile(
+      'xl/worksheets/sheet1.xml',
+      Buffer.from(`<worksheet><sheetData>${rowXml}</sheetData></worksheet>`)
+    )
+    xlsx.writeZip(xlsxFile)
+    const docx = new AdmZip()
+    docx.addFile(
+      'word/document.xml',
+      Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?><w:document><w:body><w:p><w:r><w:t>TabDo 文档快速预览示例</w:t></w:r></w:p><w:p><w:r><w:t>无需解包磁盘，按需解析 word/document.xml。</w:t></w:r></w:p></w:body></w:document>'
+      )
+    )
+    docx.writeZip(docxFile)
+    await new Promise<void>((resolve, reject) => {
+      const doc = new PDFDocument({ size: 'A4', margin: 48 })
+      const chunks: Buffer[] = []
+      doc.on('data', (chunk) => chunks.push(chunk))
+      doc.on('end', () => {
+        void fs.writeFile(pdfFile, Buffer.concat(chunks)).then(() => resolve(), reject)
+      })
+      doc.on('error', reject)
+      doc.fontSize(22).text('TabDo Fast PDF Preview')
+      doc.moveDown().fontSize(13).text('Rendered directly inside the local-search preview pane.')
+      doc.end()
+    })
     const env = {
       ...process.env,
       TABDO_E2E: '1',
@@ -43,13 +88,14 @@ test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserN
         { timeout: 20000 }
       )
       .toBe(true)
+    const openStartedAt = Date.now()
     await main.evaluate(async () => {
       const plugin = (await window.tabdo.getAllPlugins()).find((entry) => entry.name === 'system')!
       await window.tabdo.launch({ path: plugin.path, type: 'plugin', featureCode: 'local-search' })
     })
     // 源码宿主可能在启动扫描期间隐藏，显式聚焦新建的工具视图。
     await app.evaluate(({ app }) => {
-      const load = (file: string) =>
+      const load = (file: string): any =>
         process.mainModule!.require(app.getAppPath() + '/src/main/managers/' + file).default
       const host = load('windowManager.ts').getMainWindow()
       host.show()
@@ -72,23 +118,39 @@ test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserN
       .find((page) => page.url().startsWith('http://127.0.0.1:15178'))!
     tools.on('pageerror', (error) => logs.push('PAGE ERROR: ' + error.message + '\n'))
     await expect(tools.locator('.finder-sidebar')).toBeVisible({ timeout: 25000 })
+    console.log(`PERF local-search-open-ms=${Date.now() - openStartedAt}`)
+    // 文件搜索只声明支持临时常驻，默认保持关闭态等待用户主动点击宿主开关。
+    await expect
+      .poll(() => main.evaluate(() => window.tabdo.temporaryResidency()), { timeout: 10000 })
+      .toEqual({ supported: true, enabled: false })
     // Everything 只负责返回固定条目；系统剪贴板和工具宿主仍使用真实 IPC。
     await tools.evaluate(
-      ({ file, second }) => {
+      ({ file, second, docxPath, xlsxPath, csvPath, pdfPath }) => {
         const bridge = (window as any).toolsFiles
         bridge.everything = async (input) => {
           ;(window as any).__searchInput = input
           return {
             state: 'ready',
-            total: 2,
+            total: 6,
             items: [
               { name: '搜索界面.txt', path: file, size: 24, isDirectory: false },
-              { name: '搜索界面第二项.txt', path: second, size: 24, isDirectory: false }
+              { name: '搜索界面第二项.txt', path: second, size: 24, isDirectory: false },
+              { name: '项目方案.docx', path: docxPath, size: 512, isDirectory: false },
+              { name: '宽长报表.xlsx', path: xlsxPath, size: 4096, isDirectory: false },
+              { name: '统计表.csv', path: csvPath, size: 128, isDirectory: false },
+              { name: '产品手册.pdf', path: pdfPath, size: 2048, isDirectory: false }
             ]
           }
         }
       },
-      { file: searchFile, second: secondSearchFile }
+      {
+        file: searchFile,
+        second: secondSearchFile,
+        docxPath: docxFile,
+        xlsxPath: xlsxFile,
+        csvPath: csvFile,
+        pdfPath: pdfFile
+      }
     )
     await main.getByPlaceholder('全盘搜索', { exact: true }).fill('搜索界面')
     await expect
@@ -119,7 +181,7 @@ test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserN
      * @param index Result to drag.
      * @returns Resolves after the pointer is released.
      */
-    async function dragRow(index: number) {
+    async function dragRow(index: number): Promise<void> {
       const row = rows.nth(index)
       await expect(row).toHaveAttribute('draggable', 'true')
       const box = (await row.boundingBox())!
@@ -191,7 +253,8 @@ test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserN
       )
       .toEqual([searchFile])
     await dragRow(0)
-    await expect.poll(() => app.evaluate(() => (globalThis as any).__finderDrags))
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as any).__finderDrags))
       .toEqual([[searchFile]])
     await tools.getByRole('button', { name: '多选', exact: true }).click()
     const batchCopy = tools.getByRole('button', { name: '批量复制' })
@@ -201,7 +264,8 @@ test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserN
     await expect(rows.first()).toHaveAttribute('aria-selected', 'true')
     await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true')
     await dragRow(0)
-    await expect.poll(() => app.evaluate(() => (globalThis as any).__finderDrags))
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as any).__finderDrags))
       .toEqual([[searchFile], [searchFile, secondSearchFile]])
     await batchCopy.click()
     await expect
@@ -211,10 +275,109 @@ test('文件搜索右键高亮、拖出文件及多选复制', async ({ browserN
       .toEqual([searchFile, secondSearchFile])
     await rows.nth(1).press('Space')
     await dragRow(1)
-    await expect.poll(() => app.evaluate(() => (globalThis as any).__finderDrags))
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as any).__finderDrags))
       .toEqual([[searchFile], [searchFile, secondSearchFile], [secondSearchFile]])
     await tools.getByRole('button', { name: '多选', exact: true }).click()
     await expect(batchCopy).toHaveCount(0)
+
+    // 验证轻量化文档预览：TXT、DOCX、CSV 与 PDF，并分别截取正文画面。
+    const previewToggle = tools.getByLabel('文件预览开关')
+    if (!(await previewToggle.isChecked())) {
+      await tools.locator('.preview-toggle').click()
+    }
+    await expect(tools.locator('.search-preview')).toBeVisible()
+    await rows.nth(0).click()
+    await expect(tools.locator('.search-preview pre')).toContainText('文件搜索预览夹具')
+    await rows.nth(2).click()
+    await expect(tools.locator('.preview-document')).toContainText('TabDo 文档快速预览示例')
+    await expect(tools.locator('.preview-kind')).toHaveText('Word')
+    await tools.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))
+        )
+    )
+    const docxImage = await app.evaluate(
+      async ({ webContents }, url) =>
+        (
+          await webContents
+            .getAllWebContents()
+            .find((view) => view.getURL() === url)!
+            .capturePage()
+        )
+          .toPNG()
+          .toString('base64'),
+      tools.url()
+    )
+    await fs.writeFile(
+      testInfo.outputPath('file-search-preview-docx.png'),
+      Buffer.from(docxImage, 'base64')
+    )
+    await rows.nth(3).click()
+    await expect(tools.locator('.preview-kind')).toHaveText('Excel')
+    await expect(tools.locator('.preview-table')).toContainText('表头列_1_字段名')
+    const xlsxScroll = await tools.evaluate(() => {
+      const pane = document.querySelector('.search-preview') as HTMLElement
+      const wrap = document.querySelector('.preview-table-wrap') as HTMLElement
+      const paneRect = pane.getBoundingClientRect()
+      const wrapRect = wrap.getBoundingClientRect()
+      return {
+        paneOverflowsY: pane.scrollHeight > pane.clientHeight + 2,
+        wrapHorizOverflow: wrap.scrollWidth > wrap.clientWidth,
+        wrapVertOverflow: wrap.scrollHeight > wrap.clientHeight,
+        wrapBottomInsidePane: wrapRect.bottom <= paneRect.bottom + 2
+      }
+    })
+    expect(xlsxScroll.paneOverflowsY).toBe(false)
+    expect(xlsxScroll.wrapHorizOverflow).toBe(true)
+    expect(xlsxScroll.wrapVertOverflow).toBe(true)
+    expect(xlsxScroll.wrapBottomInsidePane).toBe(true)
+    await tools.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))
+        )
+    )
+    const xlsxImage = await app.evaluate(
+      async ({ webContents }, url) =>
+        (
+          await webContents
+            .getAllWebContents()
+            .find((view) => view.getURL() === url)!
+            .capturePage()
+        )
+          .toPNG()
+          .toString('base64'),
+      tools.url()
+    )
+    await fs.writeFile(
+      testInfo.outputPath('file-search-preview-xlsx.png'),
+      Buffer.from(xlsxImage, 'base64')
+    )
+    await rows.nth(4).click()
+    await expect(tools.locator('.preview-table')).toContainText('支持文档预览')
+    await expect(tools.locator('.preview-kind')).toHaveText('CSV')
+    await rows.nth(5).click()
+    await expect(tools.locator('iframe.preview-pdf')).toBeVisible()
+    await expect(tools.locator('.preview-kind')).toHaveText('PDF')
+    await tools.waitForTimeout(2000)
+    const pdfImage = await app.evaluate(
+      async ({ webContents }, url) =>
+        (
+          await webContents
+            .getAllWebContents()
+            .find((view) => view.getURL() === url)!
+            .capturePage()
+        )
+          .toPNG()
+          .toString('base64'),
+      tools.url()
+    )
+    await fs.writeFile(
+      testInfo.outputPath('file-search-preview-pdf.png'),
+      Buffer.from(pdfImage, 'base64')
+    )
 
     const image = await app.evaluate(
       async ({ webContents }, url) =>

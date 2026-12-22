@@ -3,6 +3,7 @@ import os from 'os'
 import path from 'node:path'
 import type { PluginManager } from '../../managers/pluginManager'
 import { BrowserWindow, clipboard, nativeImage, Notification, shell } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { promisify } from 'util'
 import { GLOBAL_SCROLLBAR_CSS } from '../../core/globalStyles'
 import { screenCapture } from '../../core/screenCapture'
@@ -15,6 +16,10 @@ import { getExplorerFolderPathFromWindow } from '../../utils/common'
 import { applyToolsWindowIdentity, getToolsWindowIcon } from '../../core/toolsWindowIdentity'
 import interconnectService, { resolveNotificationTarget } from '../../core/interconnect/service'
 import { openWordPicker } from '../../core/wordPicker'
+import { startRecorder, stopRecorder, type RecorderPreferences } from '../../core/screenRecorder'
+import { getCurrentPluginThemeState, resolvePluginPrimaryColor } from '../../core/pluginTheme'
+import lmdbInstance from '../../core/lmdb/lmdbInstance'
+import { getPluginDataPrefix } from '../../../shared/pluginRuntimeNamespace'
 
 interface SystemCommandContext {
   mainWindow: Electron.BrowserWindow | null
@@ -159,6 +164,12 @@ export async function executeSystemCommand(
 
     case 'split-words':
       return handleSplitWords(ctx, param)
+
+    case 'screen-recorder':
+      return handleScreenRecorder(ctx)
+
+    case 'screen-recorder-stop':
+      return handleScreenRecorderStop(ctx)
 
     default:
       return { success: false, error: `Unknown system command: ${command}` }
@@ -702,4 +713,79 @@ async function handleColorPicker(ctx: SystemCommandContext): Promise<any> {
     console.error('[SystemCmd] 取色失败:', error)
     return { success: false, error: String(error) }
   }
+}
+
+/**
+ * 跳过隐藏 Vue 插件视图创建，直接由宿主主进程弹出快速录屏选区覆盖层并持久化最新偏好。
+ * @param ctx 本次系统指令的宿主上下文。
+ * @returns 立即返回的启动受理结果。
+ */
+async function handleScreenRecorder(ctx: SystemCommandContext): Promise<{ success: boolean }> {
+  // 立即隐藏主搜索窗，避免等待选区或窗口枚举期间界面卡顿。
+  ctx.mainWindow?.webContents.send('app-launched')
+  ctx.mainWindow?.hide()
+  const docId = `${getPluginDataPrefix('system')}recorder-preferences`
+  const storedDoc = lmdbInstance.get(docId)
+  const stored =
+    storedDoc?.value && typeof storedDoc.value === 'object'
+      ? (storedDoc.value as RecorderPreferences)
+      : {}
+  const themeState = getCurrentPluginThemeState()
+  const primaryColor = resolvePluginPrimaryColor(themeState)
+  const options = {
+    systemAudio: false,
+    microphone: false,
+    cursor: true,
+    clicks: true,
+    keys: true,
+    format: 'mp4' as const,
+    quality: 'standard' as const,
+    clickColor: '#ff6464',
+    rightColor: '#6464ff',
+    clickStyle: 'circle',
+    clickEmoji: '😎',
+    rightEmoji: '🤣',
+    keyStyle: 'default',
+    keyPosition: 'bottom',
+    ...stored,
+    id: randomUUID(),
+    mode: 'auto' as const,
+    source: '',
+    theme: themeState.isDark ? 'dark' : 'light',
+    primaryColor
+  }
+  void startRecorder(0, options)
+    .then((result) => {
+      const nextPrefs = (result as { preferences?: RecorderPreferences } | null)?.preferences
+      if (!nextPrefs || typeof nextPrefs !== 'object') return
+      const latest = lmdbInstance.get(docId)
+      lmdbInstance.put({
+        _id: docId,
+        ...(latest ? { _rev: latest._rev } : {}),
+        value: {
+          ...(latest?.value && typeof latest.value === 'object' ? latest.value : {}),
+          ...nextPrefs
+        }
+      })
+    })
+    .catch((error) => {
+      const body = error instanceof Error ? error.message : String(error)
+      console.error('[SystemCmd] 录屏启动失败:', body)
+      if (Notification.isSupported()) {
+        new Notification({ title: '录屏', body }).show()
+      }
+    })
+  return { success: true }
+}
+
+/**
+ * 直接由宿主主进程停止当前快速录屏会话，避免额外拉起隐藏插件页。
+ * @param ctx 本次系统指令的宿主上下文。
+ * @returns 停止收尾完成后的结果。
+ */
+async function handleScreenRecorderStop(ctx: SystemCommandContext): Promise<{ success: boolean }> {
+  ctx.mainWindow?.webContents.send('app-launched')
+  ctx.mainWindow?.hide()
+  await stopRecorder(true)
+  return { success: true }
 }

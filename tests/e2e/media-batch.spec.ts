@@ -71,7 +71,7 @@ test('media tools preserve the reference layout, process actual files, themes an
   app.process().stderr?.on('data', (data) => logs.push(String(data)))
   try {
     const main = await app.firstWindow()
-    await expect(main.locator('.plugin-host')).toBeAttached()
+    await expect(main.locator('.plugin-host')).toBeAttached({ timeout: 20000 })
     await expect
       .poll(() =>
         main.evaluate(async () =>
@@ -126,11 +126,13 @@ test('media tools preserve the reference layout, process actual files, themes an
           .default.focusPluginView()
       })
       await expect
-        .poll(() =>
-          app
-            .context()
-            .pages()
-            .some((p) => !old.includes(p) && p.url().startsWith('http://127.0.0.1:15178'))
+        .poll(
+          () =>
+            app
+              .context()
+              .pages()
+              .some((p) => !old.includes(p) && p.url().startsWith('http://127.0.0.1:15178')),
+          { timeout: 20000 }
         )
         .toBe(true)
       const next = app
@@ -442,76 +444,7 @@ test('media tools preserve the reference layout, process actual files, themes an
     tools = await launch('image-manual-crop', [first])
     await expect(tools.locator('nav button.selected')).toHaveText('裁剪')
     await expect(tools.locator('.crop-box')).toBeVisible({ timeout: 15000 })
-    tools = await launch('screen-recorder')
-    await expect(tools.locator('.source').first()).toBeVisible({ timeout: 20000 })
-    await expect(tools.locator('.countdown-options button')).toHaveText([
-      '3 秒',
-      '4 秒',
-      '5 秒',
-      '6 秒',
-      '7 秒',
-      '8 秒',
-      '9 秒'
-    ])
-    const recorderGeometry = await tools.evaluate(() => ({
-      source: document.querySelector('.screen-sources-box img')!.getBoundingClientRect().width,
-      page: innerWidth,
-      options: getComputedStyle(document.querySelector('.option-row')!).display
-    }))
-    expect(recorderGeometry.source).toBeGreaterThan(recorderGeometry.page * 0.3)
-    expect(recorderGeometry.options).toBe('flex')
-    await capture(tools, 'recorder-layout.png')
-    await tools.getByRole('tab', { name: '窗口录制', exact: true }).click()
-    await expect(tools.locator('.window-sources-box')).toBeVisible()
-    await expect(tools.locator('.countdown-options')).toHaveCount(0)
-    await expect(tools.getByLabel('鼠标点击效果', { exact: true })).toHaveCount(0)
-    await capture(tools, 'recorder-windows.png')
-    await tools.evaluate(() => {
-      navigator.mediaDevices.enumerateDevices = async () => []
-    })
-    await tools.getByLabel('麦克风', { exact: true }).click()
-    await expect(tools.getByRole('status')).toHaveText('麦克风未连接或未被识别')
-    await expect(tools.getByLabel('麦克风', { exact: true })).not.toBeChecked()
-    await tools.evaluate(() => {
-      navigator.mediaDevices.enumerateDevices = async () => [
-        { kind: 'audioinput' } as MediaDeviceInfo
-      ]
-    })
-    await tools.getByLabel('麦克风', { exact: true }).click()
-    await expect(tools.getByLabel('麦克风', { exact: true })).toBeChecked()
-    await tools.getByLabel('麦克风', { exact: true }).uncheck()
-    await tools.getByRole('tab', { name: '全屏录制', exact: true }).click()
-    await expect(tools.locator('.screen-sources-box img').first()).toBeVisible()
-    await tools.getByRole('button', { name: '录屏设置', exact: true }).click()
-    await expect(tools.getByRole('dialog')).toBeVisible()
-    await tools.getByLabel('录制质量').selectOption('high')
-    await expect(tools.locator('.keyboard-types [role=radio]')).toHaveCount(5)
-    await tools.getByRole('button', { name: '左键颜色', exact: true }).click()
-    await tools.getByLabel('十六进制颜色', { exact: true }).fill('#aabbcc')
-    await tools.getByLabel('十六进制颜色', { exact: true }).press('Tab')
-    await tools.evaluate(() => {
-      ;(window as any).tabdo.screenColorPick = async (callback) => callback({ hex: '#123456' })
-    })
-    await tools.getByRole('button', { name: '屏幕取色', exact: true }).click()
-    await expect(tools.getByRole('dialog', { name: '选择颜色', exact: true })).toHaveCount(0)
-    await expect(tools.getByRole('button', { name: '左键颜色', exact: true })).toHaveCSS(
-      'background-color',
-      'rgb(18, 52, 86)'
-    )
-    await tools.getByRole('radio', { name: 'Emoji 表情', exact: true }).click()
-    await tools.getByRole('button', { name: '右键表情', exact: true }).click()
-    await tools.getByRole('button', { name: '🚀', exact: true }).click()
-    await expect(tools.getByRole('button', { name: '右键表情', exact: true })).toHaveText('🚀')
-    await tools.getByRole('radio', { name: 'RGB 键盘', exact: true }).click()
-    await tools.getByRole('radio', { name: '中', exact: true }).click()
-    await capture(tools, 'recorder-settings.png')
-    await tools.getByRole('button', { name: '关闭设置', exact: true }).click()
-    await expect(tools.getByRole('dialog')).toHaveCount(0)
-    await capture(tools, 'recorder-layout.png')
-    await tools.evaluate(() => {
-      void window.tabdo.outPlugin()
-    })
-    await expect.poll(() => tools.isClosed()).toBe(true)
+    // 录屏已改为统一自动感知选区浮层并移除旧 Vue 配置页与倒计时，覆盖见 recorder-overlay.spec.ts 与 tools-recorder-web.spec.ts。
   } finally {
     await fs.writeFile(testInfo.outputPath('media.log'), logs.join(''))
     await app.close()

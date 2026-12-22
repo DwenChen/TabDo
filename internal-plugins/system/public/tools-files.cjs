@@ -1,13 +1,465 @@
 const fs = require('node:fs/promises')
 const syncFs = require('node:fs')
 const path = require('node:path')
+const zlib = require('node:zlib')
 const { randomUUID } = require('node:crypto')
 const { spawn } = require('node:child_process')
 const { createInterface } = require('node:readline')
 const { pathToFileURL, fileURLToPath } = require('node:url')
 
+const MAX_TEXT_PREVIEW_BYTES = 128 * 1024
+const MAX_PDF_PREVIEW_BYTES = 50 * 1024 * 1024
+const MAX_DOC_ZIP_ENTRY_BYTES = 4 * 1024 * 1024
+const MAX_DOC_COMPRESSED_BYTES = 8 * 1024 * 1024
+const MAX_TABLE_ROWS = 80
+const MAX_TABLE_COLS = 20
+
 /**
- * 读取有界预览，文本仅取前 128KiB，目录只显示直接子项。
+ * 裁剪文本字节缓冲区末尾可能被截断的 UTF-8 多字节序列，并按 BOM/UTF-8/GB18030 解码。
+ * @param {Buffer} raw 原始读取的字节缓冲。
+ * @param {boolean} truncated 是否只读取了文件前部。
+ * @returns {string} 解码后的文本内容。
+ */
+function decodeTextBounded(raw, truncated) {
+  if (!raw.length) return ''
+  if (raw.length >= 2 && raw[0] === 0xff && raw[1] === 0xfe) {
+    const end = truncated && raw.length % 2 === 1 ? raw.length - 1 : raw.length
+    return new TextDecoder('utf-16le').decode(raw.subarray(2, end))
+  }
+  if (raw.length >= 2 && raw[0] === 0xfe && raw[1] === 0xff) {
+    const end = truncated && raw.length % 2 === 1 ? raw.length - 1 : raw.length
+    return new TextDecoder('utf-16be').decode(raw.subarray(2, end))
+  }
+  let slice = raw
+  if (raw.length >= 3 && raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf) {
+    slice = raw.subarray(3)
+  }
+  // 截断读取时丢弃末尾半个 UTF-8 字符，避免误触发 GB18030 回退或末尾乱码。
+  if (truncated && slice.length > 0) {
+    let i = slice.length - 1
+    let cont = 0
+    while (i >= 0 && cont < 4 && (slice[i] & 0xc0) === 0x80) {
+      i--
+      cont++
+    }
+    if (i >= 0 && cont < 4) {
+      const lead = slice[i]
+      const expected =
+        (lead & 0xe0) === 0xc0 ? 2 : (lead & 0xf0) === 0xe0 ? 3 : (lead & 0xf8) === 0xf0 ? 4 : 1
+      if (slice.length - i < expected) slice = slice.subarray(0, i)
+    }
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(slice)
+  } catch {
+    try {
+      return new TextDecoder('gb18030').decode(slice)
+    } catch {
+      return slice.toString('utf8')
+    }
+  }
+}
+
+/**
+ * 解码常见 XML 实体与数字字符引用。
+ * @param {string} text 原始 XML 文本片段。
+ * @returns {string} 解码后的纯文本。
+ */
+function decodeXmlEntities(text) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (match, entity) => {
+    const lower = entity.toLowerCase()
+    if (lower === 'amp') return '&'
+    if (lower === 'lt') return '<'
+    if (lower === 'gt') return '>'
+    if (lower === 'quot') return '"'
+    if (lower === 'apos') return "'"
+    const code = lower.startsWith('#x')
+      ? Number.parseInt(lower.slice(2), 16)
+      : Number.parseInt(lower.slice(1), 10)
+    if (Number.isFinite(code) && code >= 0 && code <= 0x10ffff) {
+      try {
+        return String.fromCodePoint(code)
+      } catch {
+        return match
+      }
+    }
+    return match
+  })
+}
+
+/**
+ * 仅解析 ZIP 中央目录并有界解压命中的目标条目，避免整包读入或解包大文件。
+ * @param {string} filePath OOXML/ODF 等 ZIP 容器绝对路径。
+ * @param {number} fileSize 文件总字节数。
+ * @param {Function} matcher 判定条目路径是否需要读取的函数。
+ * @param {number} [maxEntries] 最多读取的匹配条目数。
+ * @returns {Promise<{entries: Array<{name: string, text: string}>, tooLarge: boolean}>} 命中条目的 UTF-8 文本及是否超限。
+ */
+async function readZipEntriesBounded(filePath, fileSize, matcher, maxEntries = 12) {
+  const handle = await fs.open(filePath, 'r')
+  try {
+    // ZIP 注释上限为 65535 字节，只需读取尾部最多 65557 字节定位中央目录。
+    const tailSize = Math.min(65557, fileSize)
+    if (tailSize < 22) return { entries: [], tooLarge: false }
+    const tail = Buffer.alloc(tailSize)
+    await handle.read(tail, 0, tailSize, fileSize - tailSize)
+    let eocdOffset = -1
+    for (let i = tailSize - 22; i >= 0; i--) {
+      if (tail.readUInt32LE(i) === 0x06054b50) {
+        eocdOffset = i
+        break
+      }
+    }
+    if (eocdOffset < 0) return { entries: [], tooLarge: false }
+    const totalEntries = tail.readUInt16LE(eocdOffset + 10)
+    const cdSize = tail.readUInt32LE(eocdOffset + 12)
+    const cdOffset = tail.readUInt32LE(eocdOffset + 16)
+    if (
+      totalEntries === 0xffff ||
+      cdOffset === 0xffffffff ||
+      cdSize > 2 * 1024 * 1024 ||
+      cdOffset + cdSize > fileSize
+    ) {
+      return { entries: [], tooLarge: cdSize > 2 * 1024 * 1024 }
+    }
+    const cdBuffer = Buffer.alloc(cdSize)
+    await handle.read(cdBuffer, 0, cdSize, cdOffset)
+    const targets = []
+    let pos = 0
+    while (pos + 46 <= cdBuffer.length && targets.length < 200) {
+      if (cdBuffer.readUInt32LE(pos) !== 0x02014b50) break
+      const method = cdBuffer.readUInt16LE(pos + 10)
+      const compSize = cdBuffer.readUInt32LE(pos + 20)
+      const nameLen = cdBuffer.readUInt16LE(pos + 28)
+      const extraLen = cdBuffer.readUInt16LE(pos + 30)
+      const commentLen = cdBuffer.readUInt16LE(pos + 32)
+      const localHeaderOffset = cdBuffer.readUInt32LE(pos + 42)
+      const name = cdBuffer.subarray(pos + 46, pos + 46 + nameLen).toString('utf8')
+      pos += 46 + nameLen + extraLen + commentLen
+      if (matcher(name) && (method === 0 || method === 8)) {
+        targets.push({ name, method, compSize, localHeaderOffset })
+      }
+    }
+    targets.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+    const entries = []
+    let tooLarge = false
+    for (const target of targets.slice(0, maxEntries)) {
+      if (target.compSize > MAX_DOC_COMPRESSED_BYTES) {
+        tooLarge = true
+        continue
+      }
+      if (target.localHeaderOffset + 30 > fileSize) continue
+      const header = Buffer.alloc(30)
+      await handle.read(header, 0, 30, target.localHeaderOffset)
+      if (header.readUInt32LE(0) !== 0x04034b50) continue
+      const localNameLen = header.readUInt16LE(26)
+      const localExtraLen = header.readUInt16LE(28)
+      const dataOffset = target.localHeaderOffset + 30 + localNameLen + localExtraLen
+      if (dataOffset + target.compSize > fileSize) continue
+      const raw = Buffer.alloc(target.compSize)
+      await handle.read(raw, 0, target.compSize, dataOffset)
+      try {
+        const inflated =
+          target.method === 0
+            ? raw
+            : zlib.inflateRawSync(raw, { maxOutputLength: MAX_DOC_ZIP_ENTRY_BYTES })
+        entries.push({ name: target.name, text: inflated.toString('utf8') })
+      } catch {
+        tooLarge = true
+      }
+    }
+    return { entries, tooLarge }
+  } finally {
+    await handle.close()
+  }
+}
+
+/**
+ * 将提取出的原始 XML 正文转换为保留段落与表格结构的纯文本。
+ * @param {string} xml Word/ODT/PPTX 正文 XML。
+ * @param {'docx'|'odt'|'pptx'} kind 文档格式类型。
+ * @returns {string} 规范化后的纯文本。
+ */
+function xmlToPlainText(xml, kind) {
+  let formatted = xml
+  if (kind === 'docx') {
+    formatted = formatted
+      .replace(/<\/w:p>/gi, '\n')
+      .replace(/<w:(?:br|cr)\b[^>]*\/?>/gi, '\n')
+      .replace(/<w:tab\b[^>]*\/?>/gi, '\t')
+      .replace(/<\/w:tc>/gi, '\t')
+      .replace(/<\/w:tr>/gi, '\n')
+  } else if (kind === 'odt') {
+    formatted = formatted
+      .replace(/<\/text:(?:p|h)>/gi, '\n')
+      .replace(/<text:line-break\b[^>]*\/?>/gi, '\n')
+      .replace(/<text:tab\b[^>]*\/?>/gi, '\t')
+  } else {
+    formatted = formatted.replace(/<\/a:p>/gi, '\n').replace(/<a:br\b[^>]*\/?>/gi, '\n')
+  }
+  return decodeXmlEntities(formatted.replace(/<[^>]+>/g, ''))
+    .replace(/\r/g, '')
+    .replace(/\t+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * 解析 XLSX 共享字符串与首个工作表前部单元格为轻量二维数组。
+ * @param {string} sharedXml `xl/sharedStrings.xml` 内容。
+ * @param {string} sheetXml `xl/worksheets/sheet1.xml` 内容。
+ * @returns {{rows: string[][], truncated: boolean}} 截断后的表格数据。
+ */
+function parseXlsxPreview(sharedXml, sheetXml) {
+  const shared = []
+  if (sharedXml) {
+    const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/gi
+    let match
+    while ((match = siRegex.exec(sharedXml)) && shared.length < 4000) {
+      shared.push(decodeXmlEntities(match[1].replace(/<[^>]+>/g, '')))
+    }
+  }
+  const rows = []
+  let truncated = false
+  const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/gi
+  let rowMatch
+  while ((rowMatch = rowRegex.exec(sheetXml))) {
+    if (rows.length >= MAX_TABLE_ROWS) {
+      truncated = true
+      break
+    }
+    const cells = []
+    const cellRegex = /<c\b([^>]*)(?:\/>|>([\s\S]*?)<\/c>)/gi
+    let cellMatch
+    while ((cellMatch = cellRegex.exec(rowMatch[1]))) {
+      const attrs = cellMatch[1]
+      const body = cellMatch[2] || ''
+      const refMatch = attrs.match(/\br="([A-Z]+)\d+"/i)
+      let colIndex = cells.length
+      if (refMatch) {
+        colIndex = 0
+        for (const ch of refMatch[1].toUpperCase()) {
+          colIndex = colIndex * 26 + (ch.charCodeAt(0) - 64)
+        }
+        colIndex -= 1
+      }
+      if (colIndex >= MAX_TABLE_COLS) {
+        truncated = true
+        continue
+      }
+      while (cells.length < colIndex) cells.push('')
+      const typeMatch = attrs.match(/\bt="([^"]+)"/i)
+      const cellType = typeMatch ? typeMatch[1] : ''
+      let value = ''
+      if (cellType === 'inlineStr') {
+        value = decodeXmlEntities(body.replace(/<[^>]+>/g, ''))
+      } else {
+        const vMatch = body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/i)
+        const rawValue = vMatch ? decodeXmlEntities(vMatch[1]) : ''
+        if (cellType === 's') {
+          const idx = Number.parseInt(rawValue, 10)
+          value = Number.isFinite(idx) && shared[idx] !== undefined ? shared[idx] : ''
+        } else if (cellType === 'b') {
+          value = rawValue === '1' ? 'TRUE' : 'FALSE'
+        } else {
+          value = rawValue
+        }
+      }
+      cells[colIndex] = value
+    }
+    if (cells.some((entry) => entry !== '')) rows.push(cells)
+  }
+  return { rows, truncated }
+}
+
+/**
+ * 将有限长度的 CSV/TSV 文本解析为预览二维数组（支持双引号转义）。
+ * @param {string} text 已解码的 CSV/TSV 文本。
+ * @param {string} delimiter 分隔符。
+ * @returns {{rows: string[][], truncated: boolean}} 截断后的表格行。
+ */
+function parseDelimitedPreview(text, delimiter) {
+  const rows = []
+  let row = []
+  let field = ''
+  let inQuotes = false
+  let truncated = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"'
+          i++
+        } else inQuotes = false
+      } else field += ch
+      continue
+    }
+    if (ch === '"') {
+      inQuotes = true
+    } else if (ch === delimiter) {
+      if (row.length < MAX_TABLE_COLS) row.push(field)
+      else truncated = true
+      field = ''
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++
+      if (row.length < MAX_TABLE_COLS) row.push(field)
+      field = ''
+      if (row.some((cell) => cell !== '')) rows.push(row)
+      row = []
+      if (rows.length >= MAX_TABLE_ROWS) {
+        truncated = true
+        break
+      }
+    } else {
+      field += ch
+    }
+  }
+  if (!truncated && (field !== '' || row.length > 0)) {
+    if (row.length < MAX_TABLE_COLS) row.push(field)
+    if (row.some((cell) => cell !== '')) rows.push(row)
+  }
+  return { rows, truncated }
+}
+
+/**
+ * 轻量提取 RTF 可读纯文本，跳过字体/颜色/图片等元数据分组。
+ * @param {string} rtf 原始 RTF 文本。
+ * @returns {string} 提取后的纯文本。
+ */
+function extractRtfText(rtf) {
+  const skipWords = new Set([
+    'fonttbl',
+    'colortbl',
+    'stylesheet',
+    'info',
+    'pict',
+    'object',
+    'themedata',
+    'colorschememapping',
+    'datastore',
+    'xmlnstbl',
+    'generator',
+    'header',
+    'footer'
+  ])
+  const stack = []
+  let skipDepth = -1
+  let ucSkip = 1
+  const out = []
+  let i = 0
+  while (i < rtf.length) {
+    const ch = rtf[i]
+    if (ch === '{') {
+      stack.push(ucSkip)
+      i++
+      continue
+    }
+    if (ch === '}') {
+      if (skipDepth === stack.length) skipDepth = -1
+      ucSkip = stack.pop() ?? 1
+      i++
+      continue
+    }
+    if (ch === '\\') {
+      const next = rtf[i + 1]
+      if (next === '\\' || next === '{' || next === '}') {
+        if (skipDepth < 0) out.push(next)
+        i += 2
+        continue
+      }
+      if (next === "'") {
+        const hex = rtf.slice(i + 2, i + 4)
+        if (/^[0-9a-f]{2}$/i.test(hex) && skipDepth < 0) {
+          out.push(String.fromCharCode(Number.parseInt(hex, 16)))
+        }
+        i += 4
+        continue
+      }
+      if (next === '*') {
+        if (skipDepth < 0) skipDepth = stack.length
+        i += 2
+        continue
+      }
+      const match = rtf.slice(i + 1).match(/^([a-z]+)(-?\d+)? ?/i)
+      if (!match) {
+        i += 2
+        continue
+      }
+      const word = match[1].toLowerCase()
+      const param = match[2] !== undefined ? Number.parseInt(match[2], 10) : undefined
+      i += 1 + match[0].length
+      if (skipWords.has(word) && skipDepth < 0) {
+        skipDepth = stack.length
+        continue
+      }
+      if (word === 'uc' && param !== undefined) {
+        ucSkip = Math.max(0, param)
+      } else if (word === 'u' && param !== undefined) {
+        if (skipDepth < 0) {
+          const code = param < 0 ? param + 65536 : param
+          out.push(String.fromCharCode(code))
+        }
+        i += ucSkip
+      } else if (skipDepth < 0) {
+        if (word === 'par' || word === 'line' || word === 'row') out.push('\n')
+        else if (word === 'tab' || word === 'cell') out.push('\t')
+      }
+      continue
+    }
+    if (skipDepth < 0 && ch !== '\r' && ch !== '\n') out.push(ch)
+    i++
+  }
+  return out
+    .join('')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+/**
+ * 从旧版 OLE2 .doc 二进制前部提取连续可读的 UTF-16LE 正文摘要。
+ * @param {Buffer} buffer 文档前部字节。
+ * @returns {string} 提取出的可读文本摘要，无法识别时返回空串。
+ */
+function extractLegacyDocSnippet(buffer) {
+  const noise =
+    /^(?:Root Entry|WordDocument|SummaryInformation|DocumentSummaryInformation|CompObj|Data|1Table|0Table|Normal\.dotm?|Microsoft Word|MSWordDoc|Times New Roman|Calibri|Arial|SimSun)$/i
+  const chunks = []
+  let current = []
+  for (let i = 0; i + 1 < buffer.length; i += 2) {
+    const code = buffer.readUInt16LE(i)
+    const printable =
+      code === 0x000d ||
+      code === 0x000a ||
+      code === 0x0009 ||
+      (code >= 0x0020 && code <= 0x007e) ||
+      (code >= 0x3000 && code <= 0x303f) ||
+      (code >= 0x4e00 && code <= 0x9fff) ||
+      (code >= 0xff00 && code <= 0xffef)
+    if (printable) {
+      current.push(code === 0x000d ? '\n' : String.fromCharCode(code))
+    } else {
+      if (current.length >= 6) {
+        const text = current
+          .join('')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim()
+        if (text.length >= 6 && !noise.test(text) && /[\u4e00-\u9fffA-Za-z]{2,}/.test(text)) {
+          chunks.push(text)
+        }
+      }
+      current = []
+      if (chunks.join('\n').length >= 16 * 1024) break
+    }
+  }
+  return chunks
+    .join('\n\n')
+    .slice(0, 16 * 1024)
+    .trim()
+}
+
+/**
+ * 读取有界文件预览：支持 PDF、Word(.docx/.doc)、PPTX、XLSX、ODT、RTF、CSV/TSV 及常见文本代码。
  * @param {string} file 用户选择的搜索结果。
  * @returns {Promise<object>} 文件预览与元数据。
  * @throws {Error} 路径已失效或无法读取时抛出。
@@ -28,26 +480,228 @@ async function previewFile(file) {
       truncated: entries.length > 200
     }
   }
-  if (/\.(png|jpe?g|gif|bmp|webp|ico|avif)$/i.test(file) && stat.size < 10 * 1024 * 1024)
+  const ext = path.extname(file).toLowerCase()
+  if (/\.(png|jpe?g|gif|bmp|webp|ico|avif)$/i.test(ext) && stat.size < 10 * 1024 * 1024)
     return { ...base, type: 'image', content: readImage(file) }
-  if (/\.(mp3|wav|flac|ogg|aac|m4a)$/i.test(file))
+  if (/\.(mp3|wav|flac|ogg|aac|m4a)$/i.test(ext))
     return { ...base, type: 'audio', content: pathToFileURL(file).href }
-  if (/\.(mp4|webm|ogg|mov)$/i.test(file))
+  if (/\.(mp4|webm|ogg|mov)$/i.test(ext))
     return { ...base, type: 'video', content: pathToFileURL(file).href }
+  if (ext === '.pdf') {
+    if (stat.size > MAX_PDF_PREVIEW_BYTES) {
+      return {
+        ...base,
+        type: 'file',
+        docKind: 'PDF',
+        notice: 'PDF 文件超过 50MB，请使用系统默认程序打开。'
+      }
+    }
+    return {
+      ...base,
+      type: 'pdf',
+      docKind: 'PDF',
+      content: `${pathToFileURL(file).href}#toolbar=0&navpanes=0&view=FitH`
+    }
+  }
+  if (ext === '.docx' || ext === '.odt') {
+    const targetName = ext === '.docx' ? 'word/document.xml' : 'content.xml'
+    const kind = ext === '.docx' ? 'docx' : 'odt'
+    const { entries, tooLarge } = await readZipEntriesBounded(
+      file,
+      stat.size,
+      (name) => name === targetName,
+      1
+    )
+    if (!entries.length) {
+      return {
+        ...base,
+        type: 'file',
+        docKind: ext === '.docx' ? 'Word' : 'ODT',
+        notice: tooLarge ? '文档正文过大，请使用默认程序打开预览。' : '无法提取文档正文。'
+      }
+    }
+    const text = xmlToPlainText(entries[0].text, kind)
+    const truncated = tooLarge || text.length > MAX_TEXT_PREVIEW_BYTES
+    return {
+      ...base,
+      type: 'document',
+      docKind: ext === '.docx' ? 'Word' : 'ODT',
+      content: text.slice(0, MAX_TEXT_PREVIEW_BYTES),
+      truncated
+    }
+  }
+  if (ext === '.pptx') {
+    const { entries, tooLarge } = await readZipEntriesBounded(
+      file,
+      stat.size,
+      (name) => /^ppt\/slides\/slide\d+\.xml$/i.test(name),
+      12
+    )
+    if (!entries.length) {
+      return {
+        ...base,
+        type: 'file',
+        docKind: 'PowerPoint',
+        notice: tooLarge ? '演示文稿内容过大，请使用默认程序打开。' : '无法提取幻灯片文本。'
+      }
+    }
+    const sections = entries
+      .map((entry, idx) => {
+        const slideText = xmlToPlainText(entry.text, 'pptx')
+        return slideText ? `第 ${idx + 1} 页\n${slideText}` : ''
+      })
+      .filter(Boolean)
+    const content = sections.join('\n\n')
+    return {
+      ...base,
+      type: 'document',
+      docKind: 'PowerPoint',
+      content: content.slice(0, MAX_TEXT_PREVIEW_BYTES),
+      truncated: tooLarge || entries.length >= 12 || content.length > MAX_TEXT_PREVIEW_BYTES
+    }
+  }
+  if (ext === '.xlsx') {
+    const { entries, tooLarge } = await readZipEntriesBounded(
+      file,
+      stat.size,
+      (name) => name === 'xl/sharedStrings.xml' || name === 'xl/worksheets/sheet1.xml',
+      2
+    )
+    const shared = entries.find((entry) => entry.name === 'xl/sharedStrings.xml')?.text || ''
+    const sheet = entries.find((entry) => entry.name === 'xl/worksheets/sheet1.xml')?.text || ''
+    if (!sheet) {
+      return {
+        ...base,
+        type: 'file',
+        docKind: 'Excel',
+        notice: tooLarge ? '工作表过大，请使用默认程序打开。' : '无法提取表格内容。'
+      }
+    }
+    const { rows, truncated } = parseXlsxPreview(shared, sheet)
+    return {
+      ...base,
+      type: 'table',
+      docKind: 'Excel',
+      rows,
+      truncated: tooLarge || truncated
+    }
+  }
+  if (ext === '.rtf') {
+    const handle = await fs.open(file, 'r')
+    try {
+      const buffer = Buffer.alloc(Math.min(256 * 1024, stat.size))
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      const content = extractRtfText(
+        decodeTextBounded(buffer.subarray(0, bytesRead), stat.size > bytesRead)
+      )
+      return {
+        ...base,
+        type: 'document',
+        docKind: 'RTF',
+        content: content.slice(0, MAX_TEXT_PREVIEW_BYTES),
+        truncated: stat.size > bytesRead || content.length > MAX_TEXT_PREVIEW_BYTES
+      }
+    } finally {
+      await handle.close()
+    }
+  }
+  if (ext === '.doc') {
+    const handle = await fs.open(file, 'r')
+    try {
+      const buffer = Buffer.alloc(Math.min(512 * 1024, stat.size))
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      const head = buffer.subarray(0, bytesRead)
+      // 部分软件会把 DOCX/RTF 伪装为 .doc 扩展名，按真实文件头自动识别。
+      if (
+        head.length >= 4 &&
+        head[0] === 0x50 &&
+        head[1] === 0x4b &&
+        head[2] === 0x03 &&
+        head[3] === 0x04
+      ) {
+        const { entries } = await readZipEntriesBounded(
+          file,
+          stat.size,
+          (n) => n === 'word/document.xml',
+          1
+        )
+        if (entries.length) {
+          const text = xmlToPlainText(entries[0].text, 'docx')
+          return {
+            ...base,
+            type: 'document',
+            docKind: 'Word',
+            content: text.slice(0, MAX_TEXT_PREVIEW_BYTES),
+            truncated: text.length > MAX_TEXT_PREVIEW_BYTES
+          }
+        }
+      }
+      if (head.subarray(0, 6).toString('ascii').startsWith('{\\rtf')) {
+        const text = extractRtfText(decodeTextBounded(head, stat.size > bytesRead))
+        return {
+          ...base,
+          type: 'document',
+          docKind: 'RTF',
+          content: text.slice(0, MAX_TEXT_PREVIEW_BYTES),
+          truncated: stat.size > bytesRead || text.length > MAX_TEXT_PREVIEW_BYTES
+        }
+      }
+      const snippet = extractLegacyDocSnippet(head)
+      if (!snippet) {
+        return {
+          ...base,
+          type: 'file',
+          docKind: 'Word (旧版)',
+          notice: '旧版二进制 .doc 无法快速提取正文，请使用默认应用打开。'
+        }
+      }
+      return {
+        ...base,
+        type: 'document',
+        docKind: 'Word (旧版)',
+        content: snippet,
+        truncated: stat.size > bytesRead,
+        notice: '旧版 .doc 仅提取可读文字摘要，打开默认应用可查看完整排版。'
+      }
+    } finally {
+      await handle.close()
+    }
+  }
+  if (ext === '.csv' || ext === '.tsv') {
+    const handle = await fs.open(file, 'r')
+    try {
+      const buffer = Buffer.alloc(Math.min(MAX_TEXT_PREVIEW_BYTES, stat.size))
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      const isTruncated = stat.size > bytesRead
+      const decoded = decodeTextBounded(buffer.subarray(0, bytesRead), isTruncated)
+      const { rows, truncated } = parseDelimitedPreview(decoded, ext === '.tsv' ? '\t' : ',')
+      return {
+        ...base,
+        type: 'table',
+        docKind: ext === '.tsv' ? 'TSV' : 'CSV',
+        rows,
+        truncated: isTruncated || truncated
+      }
+    } finally {
+      await handle.close()
+    }
+  }
   if (
-    /\.(txt|md|json|csv|log|xml|ya?ml|[cm]?[jt]s|tsx|jsx|html?|css|py|c|cpp|h|sh|ps1|ini|toml|v|sv)$/i.test(
-      file
+    /\.(txt|md|markdown|json|jsonc|log|xml|ya?ml|[cm]?[jt]s|tsx|jsx|vue|html?|css|scss|less|py|java|go|rs|c|cpp|cc|h|hpp|cs|sh|bat|cmd|ps1|ini|cfg|conf|toml|sql|env|gitignore|v|sv)$/i.test(
+      ext
     )
   ) {
     const handle = await fs.open(file, 'r')
     try {
-      const buffer = Buffer.alloc(Math.min(128 * 1024, stat.size))
+      const buffer = Buffer.alloc(Math.min(MAX_TEXT_PREVIEW_BYTES, stat.size))
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      const isTruncated = stat.size > bytesRead
       return {
         ...base,
         type: 'text',
-        content: buffer.subarray(0, bytesRead).toString('utf8'),
-        truncated: stat.size > bytesRead
+        docKind: ext === '.md' || ext === '.markdown' ? 'Markdown' : undefined,
+        content: decodeTextBounded(buffer.subarray(0, bytesRead), isTruncated),
+        truncated: isTruncated
       }
     } finally {
       await handle.close()

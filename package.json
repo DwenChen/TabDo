@@ -1,6 +1,6 @@
 {
   "name": "TabDo",
-  "version": "1.5.16",
+  "version": "1.5.17",
   "description": "TabDo：鼠标驱动的本地工具箱、超级面板与按需插件",
   "main": "./out/main/index.js",
   "author": "DwenChen",
@@ -22,7 +22,7 @@
     "start": "node -e \"if (process.platform === 'win32') require('child_process').execSync('chcp 65001 >nul 2>&1', {stdio: 'ignore'})\" && electron-vite preview",
     "dev:main": "node -e \"if (process.platform === 'win32') require('child_process').execSync('chcp 65001 >nul 2>&1', {stdio: 'ignore'})\" && electron-vite dev --inspect --sourcemap",
     "dev:setting": "cd internal-plugins/setting && pnpm dev",
-    "dev:tools": "node scripts/build-presentation.cjs && vite internal-plugins/system --config internal-plugins/system/vite.config.mjs",
+    "dev:tools": "node scripts/build-win-window-enum.cjs && node scripts/build-presentation.cjs && vite internal-plugins/system --config internal-plugins/system/vite.config.mjs",
     "dev": "concurrently -n \"main,setting,tools\" -c \"blue,green,magenta\" \"pnpm dev:main\" \"pnpm dev:setting\" \"pnpm dev:tools\"",
     "kill": "pkill -9 Electron",
     "dev:clean": "pnpm kill && pnpm dev",
@@ -40,7 +40,7 @@
     "build:linux:arm64": "cross-env TABDO_TARGET_PLATFORM=linux pnpm build && electron-builder --linux --arm64",
     "updater": "node scripts/updater.mjs",
     "test": "node scripts/run-tests.cjs unit",
-    "test:e2e": "node scripts/build-call-ai-agent.cjs && node scripts/build-presentation.cjs && node scripts/run-tests.cjs e2e",
+    "test:e2e": "node scripts/build-win-window-enum.cjs && node scripts/build-call-ai-agent.cjs && node scripts/build-presentation.cjs && node scripts/run-tests.cjs e2e",
     "docs:check": "node scripts/check-docs.mjs",
     "backup": "node scripts/backup-project.cjs create",
     "backup:restore": "node scripts/backup-project.cjs restore",
@@ -57,7 +57,7 @@
     "postinstall": "pnpm run hooks:install || true",
     "typecheck:setting": "vue-tsc --noEmit -p internal-plugins/setting/tsconfig.web.json --composite false",
     "preview:local": "node scripts/preview-local.cjs",
-    "build:tools": "node scripts/build-presentation.cjs && vite build internal-plugins/system --config internal-plugins/system/vite.config.mjs"
+    "build:tools": "node scripts/build-win-window-enum.cjs && node scripts/build-presentation.cjs && vite build internal-plugins/system --config internal-plugins/system/vite.config.mjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",

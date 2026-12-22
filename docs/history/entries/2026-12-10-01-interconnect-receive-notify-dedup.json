@@ -1,0 +1,24 @@
+{
+  "id": "2026-12-10-01-interconnect-receive-notify-dedup",
+  "date": "2026-12-10",
+  "version": null,
+  "summary": "移除互联传输接收文件完成时多余弹出的“打开互联传输窗口”桌面通知",
+  "changes": [
+    "src/main/core/interconnect/service.ts 在 handleIncomingFile 接收完成分支移除 this.notify('互联传输', `已接收 ...`, 'panel') 调用；接收过程已自动唤起“互联传输”进度窗展示完成态与“打开位置”按钮，不再重复弹出打开窗口的通知弹窗。",
+    "保留接收失败（互联传输失败）、配对请求与防火墙等待提示通知；同步更新 src/shared/interconnect.ts、internal-plugins/setting/src/views/InterconnectSetting/InterconnectSetting.vue（移除开关副标题中的“接收完成、”）与 docs/specs/settings-development.md。",
+    "更新 tests/e2e/interconnect.spec.ts，断言正常接收文件后不弹出“已接收”通知弹窗且进度窗展示文件名与“打开位置”，同时以接收中断场景继续验证“互联传输失败”通知弹窗排版及点击打开面板流程；补充 docs/BUGS.json（BUG-INTERCONNECT-REDUNDANT-RECEIVE-NOTIFY）与 tests/regressions/README.md（TX-188）。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2049 个文件，66162766 字节，SHA-256 781378a06163f7d32241634b72b7e4eef5adf5ef35d35b38e511b1d6dd2bae71）。",
+    "corepack pnpm typecheck:node、corepack pnpm typecheck:web 与 corepack pnpm typecheck:setting 均通过；本次修改的源码、设置页面与测试文件经 Prettier 格式化与 ESLint 检查零错误零警告。",
+    "单测：node scripts/run-tests.cjs unit 运行 interconnectCertificate.test.ts、interconnectProtocol.test.ts、interconnectLink.test.ts、interconnectNotification.test.ts 与 clipboardInterconnectEntry.test.ts 共 5 个文件 27 项全部通过。",
+    "源码 E2E：tests/e2e/interconnect.spec.ts 通过（39.2 秒，归档 .artifacts/runs/2026-12-10T11-20-10-997Z-e2e），验证正常接收 from-peer.txt 时不再弹出“已接收”通知弹窗且进度窗显示“打开位置”；中断接收 truncated.bin 时弹出“互联传输失败”通知并可点击打开面板。",
+    "视觉检查 interconnect-notify-transfer.png 与 interconnect-settings-transfer.png：失败通知卡片左上角展示 TabDo 与互联图标、失败原因与“点击打开「互联传输」窗口”，设置页“系统通知”副标题更新为“传输失败、配对请求和防火墙等待提示”，排版整齐无溢出。",
+    "build:call-ai、设置插件 vite build、build:tools 与 electron-vite build 均通过；node scripts/sync-portable-preview.cjs 更新 .local/portable-preview（版本 1.5.16，保留 258 个既有配置与插件文件，核验 2146 个程序文件）；清理上轮回退与本轮已消费暂存（14346 + 18482 个文件，约 1394.5 MiB）并保留本次回退 update-1796901806285/previous-resources 后，node scripts/verify-portable-preview.cjs 通过（2145 个程序文件、367 个内置插件文件、11842 个媒体文件）。"
+  ],
+  "pending": [
+    "按发布规范未运行未受影响模块的全量回归。",
+    "免安装预览中结合真实手机或局域网另一台设备接收文件时，不额外弹出通知弹窗的最终体验保留人工验收。"
+  ],
+  "preview": "已同步 .local/portable-preview（版本 1.5.16），保留既有 258 个配置、历史与插件文件。"
+}

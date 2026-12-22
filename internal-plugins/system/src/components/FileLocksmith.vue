@@ -10,6 +10,7 @@ const errors = ref([])
 const status = ref('')
 const scanning = ref(false)
 const scanned = ref(false)
+const scanFailed = ref(false)
 const scannedFiles = ref(0)
 const truncated = ref(false)
 const busyPid = ref(null)
@@ -88,6 +89,7 @@ async function scan() {
   controller = nextController
   const version = ++scanVersion
   scanning.value = true
+  scanFailed.value = false
   status.value = '正在检查文件占用…'
   try {
     const result = await window.toolsLocksmith.scan(
@@ -103,8 +105,15 @@ async function scan() {
     errors.value = Array.isArray(result.errors) ? result.errors : []
     scannedFiles.value = Number(result.scannedFiles) || 0
     truncated.value = result.truncated === true
+    scanFailed.value = false
     scanned.value = true
-    const checked = `已检查 ${scannedFiles.value} 个文件`
+    const hasDirectory = files.value.some((file) => file.isDirectory)
+    const checked =
+      scannedFiles.value > 0
+        ? `已检查 ${scannedFiles.value} 个文件`
+        : hasDirectory
+          ? '已检查所选文件夹'
+          : '已检查 0 个文件'
     const suffix = errors.value.length ? `；${errors.value.length} 项无法检查` : ''
     status.value = processes.value.length
       ? `${checked}，发现 ${lockedCount.value} 个进程占用所选文件或文件夹${suffix}`
@@ -117,6 +126,7 @@ async function scan() {
     errors.value = []
     scannedFiles.value = 0
     truncated.value = false
+    scanFailed.value = true
     scanned.value = true
     status.value = error.message || '文件占用查询失败'
   } finally {
@@ -191,7 +201,10 @@ function dispose() {
 
 window.toolsLifecycle.addCleanup(dispose)
 onUnmounted(dispose)
-watch([processes, errors, status, scanning, scanned, scannedFiles, truncated], syncHeight)
+watch(
+  [processes, errors, status, scanning, scanned, scanFailed, scannedFiles, truncated],
+  syncHeight
+)
 onMounted(() => {
   void window.tabdo.removeSubInput()
   files.value = readFiles(props.action)
@@ -264,10 +277,17 @@ onMounted(() => {
       </article>
     </div>
 
-    <div v-else-if="scanned && !scanning && hasFiles && !errors.length" class="lock-empty success">
+    <div
+      v-else-if="scanned && !scanning && !scanFailed && hasFiles && !errors.length"
+      class="lock-empty success"
+    >
       <div class="lock-empty-heading">
         <span class="empty-mark">✓</span>
-        <span>没有进程占用这些文件</span>
+        <span
+          >没有进程占用这些{{
+            files.some((file) => file.isDirectory) ? '文件或文件夹' : '文件'
+          }}</span
+        >
       </div>
       <p>可以正常移动、删除或覆盖；若仍失败，请检查磁盘权限或重新打开应用。</p>
     </div>

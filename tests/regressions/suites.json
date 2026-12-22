@@ -237,6 +237,7 @@
     ],
     "e2e": [
       "tests/e2e/media-batch.spec.ts",
+      "tests/e2e/media-preview-ux.spec.ts",
       "tests/e2e/recorder-overlay.spec.ts",
       "tests/e2e/tools-recorder-web.spec.ts",
       "tests/e2e/tools-lifecycle.spec.ts"
@@ -307,7 +308,7 @@
     "e2e": ["tests/e2e/host-services.spec.ts", "tests/e2e/settings-cleanup.spec.ts"]
   },
   "file-locksmith": {
-    "unit": ["tests/main/toolsFiles.test.ts"],
+    "unit": ["tests/main/toolsFiles.test.ts", "tests/main/fileLocksmith.test.ts"],
     "e2e": ["tests/e2e/file-locksmith.spec.ts", "tests/e2e/tools-catalog.spec.ts"]
   },
   "interconnect": {

@@ -1,0 +1,25 @@
+{
+  "id": "2026-12-22-04-excel-scrollbar-and-media-preview-ux",
+  "date": "2026-12-22",
+  "version": null,
+  "summary": "修复 Excel/表格预览须下滑到底才能操作横向滚动条的问题，并深度优化图片与视频处理的编辑预览及交互体验",
+  "changes": [
+    "Excel/CSV/TSV 预览视口与滚动条优化（internal-plugins/system/src/components/LocalSearch.vue）：将 .search-preview 设为定高 flex 列（overflow: hidden），标题栏固定在顶部；.preview-content 自身接管滚动，.preview-content.is-table 与 .is-pdf 固定在可见视口内并让 .preview-table-wrap 自适应剩余高度执行双向滚动（列宽 min-width: 72px、width: max-content）；显式增强横/纵滚动条对比度与宽度（9px），无需下滑到底即可随时横向拖动查看多列表格。",
+    "图片与视频处理编辑预览与交互深度优化（internal-plugins/system/src/components/MediaBatch.vue）：预览画布增加透明棋盘格底纹（清晰显示圆角、留白与水印透明度），参数微调期间保留上一帧并叠加“更新中…”角标避免闪回原图，顶部增加“放大”弹窗（支持 Esc 关闭弹窗与设置面板）；自由比例裁剪升级为 8 方向手柄（固定比例保持 4 角手柄）、外侧暗色遮罩拆入独立 .crop-mask-clip（消除贴边手柄被裁切）、三分线网格、实时像素尺寸角标，修复边缘固定比例越界并延迟至拖动结束后再触发后台预览；修正左侧裁剪说明文案区分八手柄/四角与图片/视频。",
+    "视频编辑交互修复与增强：直接写入 playbackRate 属性修复倍速播放不实时生效；补齐原生播放器 @timeupdate / @loadedmetadata 与时间轴双向同步且正常播放时不反复中断或重启后台 FFmpeg 帧预览；跨模式切换保留当前定位帧（仅切文件时重置）；新增自定义轨道背景与翡翠绿可视选区高亮段（修复原生 range 轨道遮挡）、−0.1s/+0.1s 微调、试播选区（到终点自动暂停）、重置区间、重设起点保留有效终点、统一两位小数时间显示；收敛默认视口预览高度（clamp(148px, 28vh, 290px)）并固定 header/footer flex: none，消除底部操作栏与提示文字裁切；队列上次输出行追加相对原文件大小的增减百分比。",
+    "新增 tests/e2e/media-preview-ux.spec.ts 并登记到 tests/regressions/suites.json；在 tests/e2e/file-search-actions.spec.ts 中新增 16 列 × 60 行宽长 .xlsx 滚动条几何断言与截图；同步更新 docs/specs/media-tools.md 与 docs/specs/tools-development.md。"
+  ],
+  "checks": [
+    "改动前执行 corepack pnpm backup，生成 .backup/project_latest.tar.gz（2055 个文件，66221978 字节，SHA-256 93cb29c12d9270c930c74a6fb27391a82bde3dc08e2daaeaf0c5df91b96b8568）。",
+    "corepack pnpm typecheck:web、Prettier 与 eslint --no-cache --max-warnings=0 均通过。",
+    "源码 E2E 复测通过：tests/e2e/file-search-actions.spec.ts（29.7s，验证外层无纵向溢出且表格容器横/纵双向溢出、底边完整位于预览窗内）与 tests/e2e/media-preview-ux.spec.ts（21.5s，验证棋盘格圆角、放大+Esc、8 手柄/4 手柄裁剪、选区高亮条、−0.1s/+0.1s、重设起点保留终点、跨模式保留播放帧与倍速实时同步），归档 .artifacts/runs/2026-12-22T15-00-15-384Z-e2e。",
+    "视觉审查（子代理）：首轮发现 5 处细节问题（深色下 Excel 滚动条对比度弱、贴边裁剪手柄被裁切、原生 range 轨道遮挡视频选区高亮条、底部提示文字与操作栏被裁切、左侧文案写死图片/四角），全部修复后复审 4 张新截图（file-search-preview-xlsx.png、media-image-crop-ux.png、media-video-trim-ux.png、media-video-crop-ux.png）全部 4/4 通过，media-image-corner-ux.png 首轮已通过。",
+    "完整构建（build:call-ai、设置插件 vite build、build:tools、electron-vite build）通过；node scripts/sync-portable-preview.cjs 同步 .local/portable-preview（版本 1.5.16，保留 345 个既有配置与插件文件，校验 2147 个程序文件，回退目录 update-1797951823818/previous-resources）。"
+  ],
+  "pending": [
+    "既有的 tests/e2e/media-batch.spec.ts 尾部（第 445 行起）仍包含已移除的旧录屏倒计时选项断言（.countdown-options），本轮未越界修改，已通过新建 tests/e2e/media-preview-ux.spec.ts 独立覆盖本轮图片与视频编辑交互。",
+    "超大尺寸/高帧率视频试播选区、多帧 GIF/WebP 透明度棋盘格及超宽多列真实 Excel 文件在实机上的滚动手感留待人工确认。",
+    "按发布规范未运行未受影响模块的全量回归。"
+  ],
+  "preview": "已同步 .local/portable-preview（版本 1.5.16），保留既有 345 个配置、历史与插件文件，并保留最新回退 update-1797951823818/previous-resources 与全部 preservation.json。"
+}

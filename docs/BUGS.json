@@ -1,5 +1,42 @@
 [
   {
+    "id": "BUG-INTERCONNECT-REDUNDANT-RECEIVE-NOTIFY",
+    "title": "互联传输接收文件时多余弹出“点击打开「互联传输」窗口”的通知弹窗",
+    "status": "verified",
+    "cause": "handleIncomingFile 在接收开始时已通过 publishTransfers() 自动唤起“互联传输”进度窗展示进度、完成态与“打开位置”按钮，但接收完成后仍无条件调用 this.notify('互联传输', `已接收 ...`, 'panel')，导致在同一时间重复弹出“点击打开「互联传输」窗口”的桌面通知弹窗。",
+    "fix": "移除 handleIncomingFile 接收完成分支对 this.notify(..., 'panel') 的调用，仅保留接收失败、配对请求与防火墙等待提示通知；同步更新 src/shared/interconnect.ts、InterconnectSetting.vue、docs/specs/settings-development.md 及 tests/e2e/interconnect.spec.ts。",
+    "cases": [
+      "TX-188",
+      "tests/e2e/interconnect.spec.ts"
+    ],
+    "coverage": "tests/e2e/interconnect.spec.ts 验证接收文件 from-peer.txt 完成后不再弹出“已接收”通知弹窗，进度窗直接展示文件名与“打开位置”；接收失败（truncated.bin）仍弹出“互联传输失败”通知且点击后可打开“互联传输”面板，并截图核对通知与设置页排版。免安装预览中的真实跨设备文件接收保留人工验收。"
+  },
+  {
+    "id": "BUG-FILE-LOCKSMITH-FOLDER-HANDLE",
+    "title": "文件占用审查文件夹时忽略文件夹本身的占用句柄，文件未锁定时显示无占用但系统仍提示占用无法删除",
+    "status": "verified",
+    "cause": "Windows Restart Manager 的 RmRegisterResources 对文件夹路径返回 ERROR_ACCESS_DENIED(5)，修复方案此前仅递归枚举文件夹内的普通文件并分批查询，完全未查询指向文件夹或子目录本身的打开句柄（如进程工作目录 CWD、目录句柄或目录监听），且空文件夹时无文件可查；同时 FileLocksmith.vue 在查询异常时未标记 scanFailed，导致失败时仍同时渲染成功空态。",
+    "fix": "在 internal-plugins/system/public/file-locksmith.ps1 新增 TabDoHandleScanner，在 Restart Manager 文件查询之外通过 NtQuerySystemInformation(SystemExtendedHandleInformation) 与独立的 QueryWorker（GetFileType + NtQueryObject，带 CancelSynchronousIo 超时与隔离释放）扫描指向所选文件夹及子目录（或直接文件）的打开句柄并映射到所属目标；FileLocksmith.vue 新增 scanFailed 状态并在仅选文件夹且 scannedFiles=0 时展示“已检查所选文件夹”及“没有进程占用这些文件或文件夹”。",
+    "cases": [
+      "TX-186",
+      "tests/main/fileLocksmith.test.ts",
+      "tests/e2e/file-locksmith.spec.ts"
+    ],
+    "coverage": "单测 tests/main/fileLocksmith.test.ts 验证含未锁定文件的嵌套文件夹与空文件夹在被工作目录句柄占用时均能检出对应进程、结束进程后重查为空；tests/e2e/file-locksmith.spec.ts 验证文件锁与仅文件夹句柄占用两种真实场景及结束进程流程，并截图核对界面；真实跨用户/提权进程目录句柄仍保留人工验收。"
+  },
+  {
+    "id": "BUG-INTERCONNECT-TEXT-PREFERRED-ONLY",
+    "title": "剪贴板与悬浮中转内的文本互联传输默认只发到默认设备，未发送到所有已连接设备",
+    "status": "verified",
+    "cause": "InterconnectService.sendEntry（及 transferFromInput）在发送文本时调用了 pickTargetDevice()，优先只选取 preferredDeviceId 对应的单台设备（或首个在线设备），而未像剪贴板同步那样广播至全部已配对在线设备。",
+    "fix": "在 src/main/core/interconnect/service.ts 提取 getOnlinePairedDevices 与 broadcastClipboardText，将 sendEntry（type === 'text'）与 transferFromInput 的文本分支改为默认发送到全部支持剪贴板同步的已配对在线设备；多台设备接收时返回“所有已连接设备（N 台）”，图片与文件传输继续保留多设备选择及默认设备排序。",
+    "cases": [
+      "TX-187",
+      "tests/e2e/interconnect.spec.ts"
+    ],
+    "coverage": "tests/e2e/interconnect.spec.ts 在同时连接“E2E 手机”与“E2E 平板”且将“E2E 手机”设为默认设备的情况下，调用 sendEntry 发送文本并验证返回“所有已连接设备（2 台）”且两台对端均收到对应 kdeconnect.clipboard 包；免安装预览中的真实多设备点击体验保留人工验收。"
+  },
+  {
     "id": "BUG-INTERCONNECT-ELECTRON-TOAST",
     "title": "互联服务与互联传输通知弹窗左上角显示 Electron，点击后打开 Electron 介绍主页而非设置页或传输窗口",
     "status": "verified",

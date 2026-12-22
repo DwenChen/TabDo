@@ -1,0 +1,20 @@
+{
+  "id": "2026-12-22-06-release-1-5-17",
+  "date": "2026-12-22",
+  "version": "1.5.17",
+  "summary": "完成文档与双教程审校，升级版本至 TabDo 1.5.17，准备推送 main 并以标签 v1.5.17 触发云端 Release",
+  "changes": [
+    "升级 package.json 版本号至 1.5.17，同步 README.md 基准版本与 changelog.md 的 TabDo 1.5.17 条目（汇总文件占用目录句柄检测、互联文本广播与接收通知去重、一体化录屏选区与预览裁剪窗、原生窗口枚举与高亮边框优化、工具启动加速、文件搜索轻量文档预览与 Excel 固定视口滚动条、图片/视频编辑预览交互深度优化及测试集与规范修订）。",
+    "审校并同步更新两份本地教程（internal-plugins/setting/src/views/UsageGuide/tutorialChapters.ts 与 docs/specs/usage-guide.md），补齐文件搜索常见文档预览/临时常驻、文件占用目录句柄以及图片/视频预览交互说明。",
+    "按用户授权准备提交推送 main 并推送 v1.5.17 标签触发 .github/workflows/release.yml 云端构建与正式 Release；不运行全量测试。"
+  ],
+  "checks": [
+    "推送前执行 corepack pnpm typecheck、corepack pnpm typecheck:setting、corepack pnpm maintain、corepack pnpm docs:check、corepack pnpm maintain:check 与 git diff --check（不含全量回归测试）。",
+    "待推送 v1.5.17 后跟踪云端 Release 工作流运行状态、标签指向、正式 Release 状态及 4 个附件上传结果。"
+  ],
+  "pending": [
+    "按用户要求与发布规范未运行全量测试，亦不在 Release 完成后下载产物执行本地校验。",
+    "本轮未修改运行时代码，本地免安装预览维持已核验状态；如需更新本地预览版本标识可在下次功能同步时一并更新。"
+  ],
+  "preview": "维持已核验的 .local/portable-preview（保留 345 个既有配置与插件文件，回退目录 update-1797951823818/previous-resources）。"
+}

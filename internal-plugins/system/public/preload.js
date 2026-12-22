@@ -4,7 +4,12 @@ const { ToolLifecycle } = require('./tool-lifecycle.cjs')
 const lifecycle = window.tabdo?.lifecycle || new ToolLifecycle()
 window.toolsLifecycle = lifecycle
 const { clipboard, webUtils, ipcRenderer } = require('electron')
-const presentationBridge = require('./presentation-bridge.cjs')
+// 依据 URL 功能码在 preload 初始化阶段按需加载重型模块，避免运行期跨上下文 require 受限。
+const initialToolCode = new URLSearchParams(location.search).get('code')
+const presentationBridge =
+  !initialToolCode || ['presentation-recorder', 'presentation-editor'].includes(initialToolCode)
+    ? require('./presentation-bridge.cjs')
+    : null
 let presentationPrefix = '',
   finishPresentationCapture
 let presentationPendingTasks = 0,
@@ -78,6 +83,7 @@ window.toolsPresentation = {
       throw new Error('演示服务准备失败：' + error.message)
     }
     try {
+      if (!presentationBridge) throw new Error('当前会话未装载演示桥接模块')
       presentationBridge.install(result.prefix, {
         runTask: window.toolsPresentation.runTask,
         addCleanup: (cleanup) => lifecycle.addCleanup(cleanup)
@@ -117,10 +123,11 @@ window.toolsPresentation = {
   }
 }
 const { readImage, createFilesBridge } = require('./tools-files.cjs')
-const { createFileLocksmithBridge } = require('./file-locksmith.cjs')
 const { pathToFileURL } = require('node:url')
 window.toolsFiles = createFilesBridge(lifecycle)
-window.toolsLocksmith = createFileLocksmithBridge(lifecycle)
+if (!initialToolCode || initialToolCode === 'file-locksmith') {
+  window.toolsLocksmith = require('./file-locksmith.cjs').createFileLocksmithBridge(lifecycle)
+}
 window.toolsMedia = {
   /**
    * 在独立进程执行读图或已登记的媒体批次，所属监听随请求结束释放。

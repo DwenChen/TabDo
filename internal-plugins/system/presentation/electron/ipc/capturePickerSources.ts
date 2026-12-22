@@ -4,6 +4,7 @@ import { getNativeMacWindowsFrontToBack } from './cursor/bounds'
 import type { CapturePickerWindow, SelectedSource } from './types'
 import { getScreen, parseWindowId } from './utils'
 import { getDesktopSources } from './register/sources'
+import { getCapturePickerWindows } from '../windows'
 
 /**
  * 按原版前后层级列出可捕获应用窗口，使用真实边界而非把窗口退化为整屏。
@@ -35,22 +36,31 @@ export async function listCapturePickerWindows(): Promise<CapturePickerWindow[]>
       }))
   }
   if (process.platform !== 'win32') throw new Error('Use the source list on Linux.')
-  const sources = await getDesktopSources(
-    {
-      types: ['window'],
-      thumbnailSize: { width: 0, height: 0 },
-      fetchWindowIcons: false
-    },
-    { strict: true }
+  // 并行枚举可捕获窗口与 DWM 真实前后层级，避免串行等待叠加打开延迟。
+  const [sources, entries] = await Promise.all([
+    getDesktopSources(
+      {
+        types: ['window'],
+        thumbnailSize: { width: 0, height: 0 },
+        fetchWindowIcons: false
+      },
+      { strict: true }
+    ),
+    queryWindowsCapture('list')
+  ])
+  if (!Array.isArray(entries)) throw new Error('Unable to read window positions.')
+  const ownPickerHwnds = new Set(
+    getCapturePickerWindows()
+      .filter((win) => !win.isDestroyed())
+      .map((win) => Number(win.getNativeWindowHandle().readBigUInt64LE()))
   )
   const capturable = sources.filter(
     (source): source is SelectedSource & { id: string } =>
       typeof source.id === 'string' && source.id.startsWith('window:')
   )
   const byId = new Map(capturable.map((source) => [parseWindowId(source.id), source]))
-  const entries: unknown = await queryWindowsCapture('list')
-  if (!Array.isArray(entries)) throw new Error('Unable to read window positions.')
   return entries.flatMap((entry) => {
+    if (ownPickerHwnds.has(entry.id)) return []
     const source = byId.get(entry.id)
     if (
       !source ||

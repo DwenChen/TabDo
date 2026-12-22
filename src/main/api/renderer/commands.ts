@@ -799,14 +799,16 @@ export class AppsAPI {
           return { success: true }
         }
 
-        // 读取 plugin.json（一次性读取，后续复用）
-        let pluginConfig: any = null
-        try {
-          const pluginJsonPath = path.join(appPath, 'plugin.json')
-          pluginConfig = JSON.parse(await fs.readFile(pluginJsonPath, 'utf-8'))
-        } catch (error) {
-          console.error('[Commands] 读取 plugin.json 失败:', error)
-        }
+        // 复用插件管理器的 mtime/size 缓存读取 plugin.json，避免每次启动重复读盘与解析。
+        const pluginConfig =
+          this.pluginManager?.getPluginConfig(appPath) ??
+          (await fs
+            .readFile(path.join(appPath, 'plugin.json'), 'utf-8')
+            .then((text) => JSON.parse(text))
+            .catch((error) => {
+              console.error('[Commands] 读取 plugin.json 失败:', error)
+              return null
+            }))
 
         // 有界面的工具子组件交给统一窗口流程，其余功能执行系统操作。
         if (
@@ -825,11 +827,8 @@ export class AppsAPI {
             'floating-relay',
             'sticky-note',
             'local-search',
-            'screen-recorder',
             'presentation-recorder',
             'presentation-editor',
-            'screen-recorder-region',
-            'screen-recorder-stop',
             'image-batch',
             'image-batch-folder',
             'image-manual-crop',

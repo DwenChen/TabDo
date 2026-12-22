@@ -17,9 +17,9 @@
 
 ## 自动化测试文件
 
-共 211 个文件；文件数不等于用例数，通过状态以每轮变更记录为准。
+共 213 个文件；文件数不等于用例数，通过状态以每轮变更记录为准。
 
-### tests/main（136）
+### tests/main（137）
 
 - [tests/main/aiChatEventBatcher.test.ts](../../tests/main/aiChatEventBatcher.test.ts)
 - [tests/main/aiChatTransport.test.ts](../../tests/main/aiChatTransport.test.ts)
@@ -55,6 +55,7 @@
 - [tests/main/doubleTapManager.test.ts](../../tests/main/doubleTapManager.test.ts)
 - [tests/main/electronUpdater.test.ts](../../tests/main/electronUpdater.test.ts)
 - [tests/main/everythingBridge.test.ts](../../tests/main/everythingBridge.test.ts)
+- [tests/main/fileLocksmith.test.ts](../../tests/main/fileLocksmith.test.ts)
 - [tests/main/floatingPointer.test.ts](../../tests/main/floatingPointer.test.ts)
 - [tests/main/githubReleaseCatalog.test.ts](../../tests/main/githubReleaseCatalog.test.ts)
 - [tests/main/httpRequestResources.test.ts](../../tests/main/httpRequestResources.test.ts)
@@ -175,7 +176,7 @@
 - [tests/scripts/projectMaintenance.test.ts](../../tests/scripts/projectMaintenance.test.ts)
 - [tests/scripts/updateMetadata.test.ts](../../tests/scripts/updateMetadata.test.ts)
 
-### tests/e2e（64）
+### tests/e2e（65）
 
 - [tests/e2e/all-commands-pinning.spec.ts](../../tests/e2e/all-commands-pinning.spec.ts)
 - [tests/e2e/builtin-models.spec.ts](../../tests/e2e/builtin-models.spec.ts)
@@ -197,6 +198,7 @@
 - [tests/e2e/local-edition.spec.ts](../../tests/e2e/local-edition.spec.ts)
 - [tests/e2e/local-tutorial.spec.ts](../../tests/e2e/local-tutorial.spec.ts)
 - [tests/e2e/media-batch.spec.ts](../../tests/e2e/media-batch.spec.ts)
+- [tests/e2e/media-preview-ux.spec.ts](../../tests/e2e/media-preview-ux.spec.ts)
 - [tests/e2e/native-shutdown.spec.ts](../../tests/e2e/native-shutdown.spec.ts)
 - [tests/e2e/overlay-surfaces.spec.ts](../../tests/e2e/overlay-surfaces.spec.ts)
 - [tests/e2e/performance-budget.spec.ts](../../tests/e2e/performance-budget.spec.ts)
@@ -267,13 +269,13 @@
 - `panel-switch`：4 个单测文件、4 个源码 E2E 文件。
 - `tools-visual`：0 个单测文件、4 个源码 E2E 文件。
 - `tools-review`：5 个单测文件、6 个源码 E2E 文件。
-- `media-tools`：5 个单测文件、4 个源码 E2E 文件。
+- `media-tools`：5 个单测文件、5 个源码 E2E 文件。
 - `media-note-interaction`：5 个单测文件、2 个源码 E2E 文件。
 - `recorder-reference`：6 个单测文件、5 个源码 E2E 文件。
 - `clipboard-trigger`：3 个单测文件、0 个源码 E2E 文件。
 - `settings-defaults`：7 个单测文件、8 个源码 E2E 文件。
 - `host-services`：3 个单测文件、2 个源码 E2E 文件。
-- `file-locksmith`：1 个单测文件、2 个源码 E2E 文件。
+- `file-locksmith`：2 个单测文件、2 个源码 E2E 文件。
 - `interconnect`：4 个单测文件、1 个源码 E2E 文件。
 - `tools-catalog`：6 个单测文件、4 个源码 E2E 文件。
 - `overlay-surfaces`：0 个单测文件、1 个源码 E2E 文件。

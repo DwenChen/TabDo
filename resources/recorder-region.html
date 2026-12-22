@@ -6,14 +6,18 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'"
     />
-    <title>选择录屏区域</title>
+    <title>选择录制范围</title>
     <style>
       :root {
         --primary: #059669;
+        --primary-soft: rgba(5, 150, 105, 0.14);
         --surface: #f8faf9;
-        --text: #202623;
-        --border: #d5ddd8;
-        --secondary: #6b7770;
+        --elevated: #ffffff;
+        --hover: #eef2ef;
+        --text: #1c2420;
+        --secondary: #5e6d65;
+        --border: #d2dcd6;
+        --shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
         color-scheme: light;
       }
       * {
@@ -31,7 +35,7 @@
         user-select: none;
         background: transparent;
         font:
-          13px/1.6 system-ui,
+          13px/1.5 system-ui,
           'Microsoft YaHei',
           sans-serif;
         color: var(--text);
@@ -39,30 +43,72 @@
       body {
         cursor: crosshair;
       }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        border-radius: 6px;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
       .hint {
         position: fixed;
         top: 16px;
         left: 50%;
         transform: translateX(-50%);
-        padding: 6px 12px;
-        border-radius: 6px;
-        background: var(--surface);
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(17, 22, 20, 0.84);
+        color: #f4f7f5;
+        font-size: 12px;
         margin: 0;
         pointer-events: none;
+        white-space: nowrap;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+        z-index: 4;
       }
       #selection {
         position: fixed;
-        outline: 1px dashed #fff;
-        box-shadow: 0 0 0 9999px #0007;
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+        box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+        background: rgba(5, 150, 105, 0.04);
+        cursor: crosshair;
+        z-index: 1;
+      }
+      #selection.mode-region {
+        outline-style: dashed;
+        outline-color: #ffffff;
+        box-shadow:
+          inset 0 0 0 1px var(--primary),
+          0 0 0 9999px rgba(0, 0, 0, 0.46);
+        background: transparent;
         cursor: move;
+      }
+      #selection.is-locked:not(.mode-region) {
+        outline-width: 2.5px;
       }
       .handle {
         position: absolute;
-        width: 9px;
-        height: 9px;
-        background: white;
-        border: 1px solid var(--primary);
-        z-index: 2;
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+        background: #ffffff;
+        border: 1.5px solid var(--primary);
+        z-index: 3;
+      }
+      #selection:not(.mode-region) .handle {
+        display: none;
       }
       [data-edge='nw'] {
         left: -5px;
@@ -72,6 +118,7 @@
       [data-edge='n'] {
         left: 50%;
         top: -5px;
+        margin-left: -5px;
         cursor: n-resize;
       }
       [data-edge='ne'] {
@@ -82,11 +129,13 @@
       [data-edge='w'] {
         left: -5px;
         top: 50%;
+        margin-top: -5px;
         cursor: w-resize;
       }
       [data-edge='e'] {
         right: -5px;
         top: 50%;
+        margin-top: -5px;
         cursor: e-resize;
       }
       [data-edge='sw'] {
@@ -97,6 +146,7 @@
       [data-edge='s'] {
         left: 50%;
         bottom: -5px;
+        margin-left: -5px;
         cursor: s-resize;
       }
       [data-edge='se'] {
@@ -104,44 +154,76 @@
         bottom: -5px;
         cursor: se-resize;
       }
-      .sizes {
+      #sizes {
         position: fixed;
         display: flex;
         align-items: center;
-        gap: 9px;
-        background: var(--surface);
-        padding: 4px 8px;
-        border-radius: 4px;
+        gap: 6px;
+        background: var(--elevated);
+        border: 1px solid var(--border);
+        padding: 4px 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16);
         cursor: default;
+        z-index: 5;
+        max-width: calc(100vw - 20px);
       }
-      input,
-      button {
-        font: inherit;
-        color: inherit;
+      #target-label {
+        max-width: 260px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
       }
-      .sizes input {
-        width: 64px;
-        min-width: 0;
-        padding: 2px 4px;
-        background: transparent;
-        border: 0;
-        outline: none;
-      }
-      .sizes span {
+      #target-size {
         color: var(--secondary);
+        font-variant-numeric: tabular-nums;
+      }
+      #region-inputs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #region-inputs input {
+        width: 58px;
+        padding: 1px 4px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: var(--surface);
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+      #reselect {
+        padding: 2px 7px;
+        font-size: 11px;
+        color: var(--secondary);
+        background: var(--hover);
+        border-radius: 4px;
+        margin-left: 4px;
+      }
+      #reselect:hover {
+        color: var(--text);
       }
       #toolbar {
         position: fixed;
         display: flex;
         align-items: center;
-        gap: 20px;
-        padding: 13px 16px;
+        gap: 12px;
+        padding: 9px 12px;
         background: var(--surface);
         border: 1px solid var(--border);
-        border-radius: 8px;
-        box-shadow: 0 3px 14px #0002;
+        border-radius: 10px;
+        box-shadow: var(--shadow);
         cursor: default;
         max-width: calc(100vw - 20px);
+        z-index: 6;
+      }
+      .divider {
+        width: 1px;
+        height: 28px;
+        background: var(--border);
+        flex: none;
       }
       fieldset {
         padding: 0;
@@ -150,18 +232,18 @@
         min-width: 0;
       }
       legend {
-        font-size: 11px;
+        font-size: 10px;
         color: var(--secondary);
         padding: 0;
-        margin-bottom: 5px;
+        margin-bottom: 3px;
+        line-height: 1.2;
       }
       .options {
         display: flex;
-        gap: 12px;
+        gap: 10px;
         align-items: center;
-        flex-wrap: wrap;
       }
-      label {
+      label.check-item {
         display: flex;
         align-items: center;
         gap: 4px;
@@ -170,119 +252,544 @@
         cursor: pointer;
       }
       input[type='checkbox'] {
-        margin: 0 4px 0 0;
+        margin: 0;
         width: 14px;
         height: 14px;
         accent-color: var(--primary);
       }
-      label svg {
-        width: 16px;
-        height: 16px;
+      label.check-item svg,
+      #settings-btn svg,
+      #cancel svg {
+        width: 15px;
+        height: 15px;
         fill: none;
         stroke: currentColor;
         stroke-width: 1.8;
-      }
-      button {
-        border: 0;
-        background: transparent;
-        cursor: pointer;
-        padding: 6px;
+        stroke-linecap: round;
+        stroke-linejoin: round;
         flex: none;
-        border-radius: 5px;
       }
-      #start {
-        color: white;
-        background: var(--primary);
-        padding: 8px 13px;
+      .segmented {
+        display: inline-flex;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+        background: var(--hover);
+      }
+      .segmented button {
+        padding: 3px 9px;
+        font-size: 12px;
+        line-height: 1.4;
+        border-radius: 0;
+        color: var(--secondary);
+        white-space: nowrap;
+      }
+      .segmented button[aria-pressed='true'] {
+        background: var(--primary-soft);
+        color: var(--primary);
+        font-weight: 600;
+      }
+      .actions {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
+      }
+      #settings-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 6px 8px;
+        font-size: 12px;
+        color: var(--secondary);
+        background: var(--hover);
+      }
+      #settings-btn:hover,
+      #settings-btn[aria-expanded='true'] {
+        color: var(--text);
+        background: var(--primary-soft);
+      }
+      #start {
+        color: #ffffff;
+        background: var(--primary);
+        padding: 7px 13px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
         white-space: nowrap;
       }
       #start svg {
-        width: 18px;
-        height: 18px;
+        width: 14px;
+        height: 14px;
         fill: currentColor;
       }
       #start:disabled {
-        opacity: 0.5;
+        opacity: 0.45;
         cursor: default;
       }
       #cancel {
-        font-size: 20px;
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
         color: var(--secondary);
+      }
+      #cancel:hover {
+        background: var(--hover);
+        color: var(--text);
       }
       #audio-error {
         position: absolute;
         left: 0;
         bottom: calc(100% + 8px);
         margin: 0;
-        padding: 6px 10px;
-        background: var(--surface);
+        padding: 5px 10px;
+        background: var(--elevated);
         color: #dc2626;
         border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 12px;
+        white-space: nowrap;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16);
+      }
+      #settings-panel {
+        position: fixed;
+        width: 344px;
+        max-height: min(500px, calc(100vh - 150px));
+        overflow: auto;
+        background: var(--elevated);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        cursor: default;
+        z-index: 8;
+      }
+      #settings-panel header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      #settings-panel h3 {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--secondary);
+      }
+      .setting-title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .settings-close {
+        width: 26px;
+        height: 26px;
+        display: grid;
+        place-items: center;
+        color: var(--secondary);
+        font-size: 17px;
+      }
+      .settings-close:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+      .setting-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .setting-field select {
+        width: 100%;
+        padding: 6px 24px 6px 8px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .effect-list,
+      .keyboard-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .effect-card {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 10px 12px;
+        background: var(--hover);
+        border-radius: 8px;
+        cursor: pointer;
+        border: 1.5px solid transparent;
+      }
+      .effect-card.selected,
+      .keyboard-card.selected {
+        border-color: var(--primary);
+        background: var(--primary-soft);
+      }
+      .swatch-group {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+        font-size: 11px;
+        color: var(--secondary);
+      }
+      .color-swatch {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: 2px solid #fff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+        padding: 0;
+      }
+      .emoji-btn {
+        font-size: 22px;
+        line-height: 26px;
+        padding: 0 4px;
+      }
+      .reset-btn {
+        margin-left: auto;
+        font-size: 11px;
+        color: var(--secondary);
+        padding: 4px 8px;
+      }
+      .reset-btn:hover {
+        background: var(--surface);
+        color: var(--text);
+      }
+      .keyboard-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 12px;
+        background: var(--hover);
+        border-radius: 8px;
+        border: 1.5px solid transparent;
+        font-size: 12px;
+      }
+      .keyboard-preview {
+        display: inline-flex;
+        gap: 6px;
+        padding: 4px 6px;
         border-radius: 5px;
       }
-      button:focus-visible,
-      input:focus-visible {
-        outline: 2px solid var(--primary);
-        outline-offset: 2px;
+      kbd {
+        font:
+          12px Arial,
+          sans-serif;
+        min-width: 28px;
+        height: 26px;
+        padding: 0 8px;
+        display: grid;
+        place-items: center;
+        border-radius: 5px;
+        color: #fff;
+        background: #212121;
       }
-      @media (max-width: 740px) {
+      .keyboard-apple-wireless kbd {
+        border-radius: 4px;
+        background: #222;
+        color: #ccc;
+        box-shadow: 0 2px 0 #111;
+      }
+      .keyboard-claymorphism kbd {
+        border-radius: 8px;
+        color: #111;
+        background: #ebebeb;
+        box-shadow: 3px 3px 6px rgba(0, 0, 0, 0.25);
+      }
+      .keyboard-mechanical kbd {
+        border: 3px outset #444;
+        background: linear-gradient(90deg, #232323, #4a4a4a);
+        color: #ddd;
+      }
+      .keyboard-rgb kbd {
+        border: 2px solid transparent;
+        background:
+          linear-gradient(#111, #111) padding-box,
+          conic-gradient(#ff6464, #64c864, #6464ff, #ff6464) border-box;
+      }
+      .position-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .position-grid button {
+        padding: 6px 4px;
+        font-size: 11px;
+        border-radius: 0;
+        border: 0.5px solid var(--border);
+        color: var(--secondary);
+      }
+      .position-grid button[aria-checked='true'] {
+        color: var(--primary);
+        background: var(--primary-soft);
+        font-weight: 600;
+      }
+      .sub-picker {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        background: var(--surface);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .sub-picker-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .sub-picker input[type='color'] {
+        width: 44px;
+        height: 30px;
+        border: 0;
+        padding: 0;
+        background: transparent;
+      }
+      .sub-picker input[type='text'] {
+        flex: 1;
+        min-width: 0;
+        padding: 4px 6px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        background: var(--elevated);
+        font-size: 12px;
+      }
+      .pick-screen-btn {
+        padding: 4px 9px;
+        border: 1px solid var(--border);
+        background: var(--elevated);
+        font-size: 12px;
+      }
+      .emoji-grid {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        gap: 2px;
+      }
+      .emoji-grid button {
+        font-size: 19px;
+        padding: 3px 0;
+      }
+      @media (max-width: 960px) {
         #toolbar {
-          gap: 12px;
-          flex-wrap: wrap;
-          padding: 10px;
-        }
-        .options {
           gap: 8px;
+          flex-wrap: wrap;
+          justify-content: center;
+        }
+        .divider {
+          display: none;
         }
       }
     </style>
   </head>
   <body>
-    <p class="hint" id="hint">拖动鼠标选择录制区域 · Esc 取消</p>
+    <p class="hint" id="hint">移动鼠标自动框选窗口或全屏，拖动可自定义区域 · Esc 取消</p>
     <div id="selection" aria-label="录制选区" hidden>
       <i class="handle" data-edge="nw"></i><i class="handle" data-edge="n"></i
       ><i class="handle" data-edge="ne"></i><i class="handle" data-edge="w"></i
       ><i class="handle" data-edge="e"></i><i class="handle" data-edge="sw"></i
       ><i class="handle" data-edge="s"></i><i class="handle" data-edge="se"></i>
     </div>
-    <div id="sizes" class="sizes" hidden>
-      <input id="width" type="number" min="16" aria-label="选区宽度" /><span>×</span
-      ><input id="height" type="number" min="16" aria-label="选区高度" />
+    <div id="sizes" hidden>
+      <span id="target-label">整个屏幕</span>
+      <span id="target-size"></span>
+      <span id="region-inputs" hidden>
+        <input id="width" type="number" min="16" aria-label="选区宽度" /><span>×</span
+        ><input id="height" type="number" min="16" aria-label="选区高度" />
+      </span>
+      <button id="reselect" type="button" hidden>重选</button>
     </div>
-    <div id="toolbar" aria-label="区域录制选项">
+    <div id="toolbar" aria-label="录屏工具栏">
       <p id="audio-error" role="status" hidden></p>
       <fieldset>
         <legend>声音录制</legend>
         <div class="options">
-          <label
+          <label class="check-item"
             ><input id="systemAudio" type="checkbox" /><svg viewBox="0 0 24 24">
               <path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8" /></svg
             >扬声器</label
-          ><label
+          ><label class="check-item"
             ><input id="microphone" type="checkbox" /><svg viewBox="0 0 24 24">
               <path d="M9 4a3 3 0 0 1 6 0v8a3 3 0 0 1-6 0zM6 10v2a6 6 0 0 0 12 0v-2M12 18v4" /></svg
             >麦克风</label
           >
         </div>
       </fieldset>
+      <i class="divider" aria-hidden="true"></i>
       <fieldset>
         <legend>操作录制</legend>
         <div class="options">
-          <label
+          <label class="check-item"
             ><input id="cursor" type="checkbox" checked /><svg viewBox="0 0 24 24">
               <path d="m5 3 14 11-7 1-4 6z" /></svg
-            >鼠标指针</label
-          ><label><input id="clicks" type="checkbox" checked />点击</label
-          ><label><input id="keys" type="checkbox" checked />按键</label>
+            >鼠标</label
+          ><label class="check-item"><input id="clicks" type="checkbox" checked />点击</label
+          ><label class="check-item"><input id="keys" type="checkbox" checked />按键</label>
         </div>
       </fieldset>
-      <button id="start" disabled>
-        <svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z" /></svg>开始录制</button
-      ><button id="cancel" aria-label="取消区域录制">×</button>
+      <i class="divider" aria-hidden="true"></i>
+      <fieldset>
+        <legend>录制格式</legend>
+        <div class="segmented" role="group" aria-label="录制格式">
+          <button type="button" data-format="mp4" aria-pressed="true">MP4</button>
+          <button type="button" data-format="gif" aria-pressed="false">GIF</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>清晰度</legend>
+        <div class="segmented" role="group" aria-label="录制清晰度">
+          <button
+            type="button"
+            data-quality="standard"
+            aria-pressed="true"
+            title="MP4: 2K 30FPS / GIF: 10FPS 720px"
+          >
+            标准
+          </button>
+          <button
+            type="button"
+            data-quality="high"
+            aria-pressed="false"
+            title="MP4: 4K 60FPS / GIF: 15FPS 1080px"
+          >
+            高清
+          </button>
+        </div>
+      </fieldset>
+      <i class="divider" aria-hidden="true"></i>
+      <div class="actions">
+        <button
+          id="settings-btn"
+          type="button"
+          aria-expanded="false"
+          aria-controls="settings-panel"
+        >
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+            />
+          </svg>
+          设置
+        </button>
+        <button id="start" type="button" disabled>
+          <svg viewBox="0 0 24 24"><path d="m7 5 12 7-12 7z" /></svg>开始录制
+        </button>
+        <button id="cancel" type="button" aria-label="取消录制">
+          <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+      </div>
     </div>
+    <section id="settings-panel" role="dialog" aria-label="录屏设置" hidden>
+      <header>
+        <span class="setting-title">录屏设置</span>
+        <button id="settings-close" class="settings-close" type="button" aria-label="关闭设置">
+          ×
+        </button>
+      </header>
+      <div class="setting-field">
+        <h3>存储位置</h3>
+        <select id="storage-select" aria-label="存储位置"></select>
+      </div>
+      <div class="setting-field">
+        <h3>录制质量</h3>
+        <select id="quality-select" aria-label="录制质量">
+          <option value="standard">标准（MP4: 2K 30FPS · GIF: 10FPS 720px）</option>
+          <option value="high">高清（MP4: 4K 60FPS · GIF: 15FPS 1080px）</option>
+        </select>
+      </div>
+      <div class="setting-field">
+        <h3>鼠标点击效果</h3>
+        <div class="effect-list" role="radiogroup" aria-label="鼠标效果类型">
+          <div class="effect-card" id="card-circle" role="radio" aria-checked="true" tabindex="0">
+            <div class="swatch-group">
+              <button
+                id="left-color-btn"
+                class="color-swatch"
+                type="button"
+                aria-label="左键颜色"
+              ></button>
+              <span>左键</span>
+            </div>
+            <div class="swatch-group">
+              <button
+                id="right-color-btn"
+                class="color-swatch"
+                type="button"
+                aria-label="右键颜色"
+              ></button>
+              <span>右键</span>
+            </div>
+            <button id="reset-color" class="reset-btn" type="button">重置</button>
+          </div>
+          <div class="effect-card" id="card-emoji" role="radio" aria-checked="false" tabindex="0">
+            <div class="swatch-group">
+              <button
+                id="left-emoji-btn"
+                class="emoji-btn"
+                type="button"
+                aria-label="左键表情"
+              ></button>
+              <span>左键</span>
+            </div>
+            <div class="swatch-group">
+              <button
+                id="right-emoji-btn"
+                class="emoji-btn"
+                type="button"
+                aria-label="右键表情"
+              ></button>
+              <span>右键</span>
+            </div>
+            <button id="reset-emoji" class="reset-btn" type="button">重置</button>
+          </div>
+        </div>
+        <div id="color-picker-box" class="sub-picker" hidden>
+          <div class="sub-picker-row">
+            <input id="color-input" type="color" aria-label="颜色值" />
+            <input id="color-hex" type="text" maxlength="7" aria-label="十六进制颜色" />
+            <button id="pick-screen-btn" class="pick-screen-btn" type="button">屏幕取色</button>
+            <button id="color-close" class="settings-close" type="button" aria-label="关闭颜色选择">
+              ×
+            </button>
+          </div>
+        </div>
+        <div id="emoji-picker-box" class="sub-picker" hidden>
+          <div class="sub-picker-row">
+            <span style="font-size: 12px; color: var(--secondary)">选择表情</span>
+            <button
+              id="emoji-close"
+              class="settings-close"
+              style="margin-left: auto"
+              type="button"
+              aria-label="关闭表情选择"
+            >
+              ×
+            </button>
+          </div>
+          <div id="emoji-grid" class="emoji-grid"></div>
+          <input id="emoji-custom" type="text" maxlength="16" aria-label="自定义表情" />
+        </div>
+      </div>
+      <div class="setting-field">
+        <h3>键盘按键样式</h3>
+        <div id="keyboard-list" class="keyboard-list" role="radiogroup" aria-label="键盘效果样式"></div>
+      </div>
+      <div class="setting-field">
+        <h3>按键显示位置</h3>
+        <div id="position-grid" class="position-grid" role="radiogroup" aria-label="按键显示位置"></div>
+      </div>
+    </section>
     <script src="recorder-region.js"></script>
   </body>
 </html>

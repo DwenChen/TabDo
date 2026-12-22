@@ -337,7 +337,7 @@ onUnmounted(() => {
       <div class="setting-item">
         <div class="setting-label">
           <span>系统通知</span>
-          <span class="setting-desc">接收完成、传输失败、配对请求和防火墙等待提示</span>
+          <span class="setting-desc">传输失败、配对请求和防火墙等待提示</span>
         </div>
         <label class="toggle">
           <input :checked="config?.notifications" type="checkbox" @change="toggleNotifications" />

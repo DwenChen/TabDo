@@ -48,7 +48,7 @@ export interface InterconnectConfig {
   syncClipboard: boolean
   /** 是否自动接受来自手机的配对请求。 */
   autoAcceptPairing: boolean
-  /** 是否显示接收完成、失败和配对等系统通知。 */
+  /** 是否显示传输失败、配对请求和防火墙等待等系统通知。 */
   notifications: boolean
   /** 文件传输与主动同步优先使用的设备 ID。 */
   preferredDeviceId: string

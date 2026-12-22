@@ -71,8 +71,8 @@ test('工具分类保留各指令操作，所有可见子组件提供任务栏�
       .filter({ has: settings.locator('.source-name').getByText('工具', { exact: true }) })
       .click()
     const recorder = settings.locator('[data-command-group="录屏"]')
-    await expect(recorder.locator('.command-tag')).toHaveText(['录屏', '区域录屏', '停止录屏'])
-    await expect(settings.locator('.command-list .command-tag')).toHaveCount(32)
+    await expect(recorder.locator('.command-tag')).toHaveText(['录屏', '停止录屏'])
+    await expect(settings.locator('.command-list .command-tag')).toHaveCount(31)
     await expect(settings.locator('[data-command-group="演示录屏"] .command-tag')).toHaveText([
       '演示录屏'
     ])
@@ -82,17 +82,17 @@ test('工具分类保留各指令操作，所有可见子组件提供任务栏�
     await expect(settings.getByText('Screen Recorder', { exact: true })).toHaveCount(0)
     await expect(settings.getByText('录屏助手', { exact: true })).toHaveCount(0)
 
-    // 分类只改变卡片，禁用操作必须精确落到区域入口，不能影响整组。
-    const region = recorder.locator('[data-feature-code="screen-recorder-region"] .command-tag')
-    await region.click()
+    // 分类只改变卡片，禁用操作必须精确落到停止入口，不能影响整组。
+    const stopEntry = recorder.locator('[data-feature-code="screen-recorder-stop"] .command-tag')
+    await stopEntry.click()
     await settings.locator('.dropdown-menu .dropdown-item').filter({ hasText: '禁用指令' }).click()
-    await expect(region).toHaveClass(/disabled/)
+    await expect(stopEntry).toHaveClass(/disabled/)
     await expect(
       recorder.locator('[data-feature-code="screen-recorder"] .command-tag')
     ).not.toHaveClass(/disabled/)
-    await region.click()
+    await stopEntry.click()
     await settings.locator('.dropdown-menu .dropdown-item').filter({ hasText: '启用指令' }).click()
-    await expect(region).not.toHaveClass(/disabled/)
+    await expect(stopEntry).not.toHaveClass(/disabled/)
     await expect(settings.locator('.dropdown-menu')).toHaveCount(0)
     await settings.mouse.move(12, 12)
     // 插件正文透明材质在脱离原生背景捕获时改为同主题实色，保留界面原有颜色。
@@ -201,7 +201,6 @@ test('工具分类保留各指令操作，所有可见子组件提供任务栏�
       ['file-locksmith', '.lock-empty'],
       ['qrcode-scan', '.qr-result'],
       ['local-search', '.search-empty'],
-      ['screen-recorder', '.app-workspace input'],
       ['image-batch', '.media-empty'],
       ['image-batch-folder', '.media-empty'],
       ['image-manual-crop', '.media-empty'],

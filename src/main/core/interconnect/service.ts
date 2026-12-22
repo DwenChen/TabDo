@@ -498,6 +498,44 @@ class InterconnectService {
   }
 
   /**
+   * 收集当前已配对且链路在线的设备。
+   * @returns 已配对在线设备列表。
+   */
+  private getOnlinePairedDevices(): DeviceRecord[] {
+    return [...this.devices.values()].filter(
+      (record) => Boolean(record.link?.isAlive()) && this.trusted.has(record.id)
+    )
+  }
+
+  /**
+   * 将指定文本发送到目标设备或全部已配对在线设备。
+   * @param text 待发送的文本正文。
+   * @param deviceId 指定目标设备；省略时发送到全部已配对在线设备。
+   * @returns 已接收文本的设备列表，以及无设备或对方不支持时的错误信息。
+   */
+  private broadcastClipboardText(
+    text: string,
+    deviceId?: string
+  ): { sentDevices: DeviceRecord[]; error?: string } {
+    const candidates = deviceId
+      ? [this.devices.get(deviceId)].filter((record): record is DeviceRecord =>
+          Boolean(record?.link?.isAlive() && this.trusted.has(record.id))
+        )
+      : this.getOnlinePairedDevices()
+    if (!candidates.length) {
+      return {
+        sentDevices: [],
+        error: '没有已配对的在线设备，请先在“设置 → 互联服务”配对'
+      }
+    }
+    const sentDevices = candidates.filter((record) => this.sendClipboardText(record, text))
+    if (!sentDevices.length) {
+      return { sentDevices: [], error: '对方不支持剪贴板同步' }
+    }
+    return { sentDevices }
+  }
+
+  /**
    * 把当前剪贴板文本主动同步到指定设备或全部在线设备。
    * @param deviceId 目标设备；省略时同步到全部已配对在线设备。
    * @returns 操作结果。
@@ -505,16 +543,8 @@ class InterconnectService {
   public syncClipboard(deviceId?: string): { success: boolean; error?: string } {
     const text = clipboard.readText()
     if (!text) return { success: false, error: '剪贴板没有文本内容' }
-    const targets = deviceId ? [this.devices.get(deviceId)] : [...this.devices.values()]
-    const online = targets.filter((record): record is DeviceRecord =>
-      Boolean(record?.link?.isAlive() && this.trusted.has(record.id))
-    )
-    if (!online.length) return { success: false, error: '没有已配对的在线设备' }
-    let sent = 0
-    for (const record of online) {
-      if (this.sendClipboardText(record, text)) sent++
-    }
-    return sent ? { success: true } : { success: false, error: '对方不支持剪贴板同步' }
+    const { sentDevices, error } = this.broadcastClipboardText(text, deviceId)
+    return sentDevices.length ? { success: true } : { success: false, error }
   }
 
   /**
@@ -555,7 +585,7 @@ class InterconnectService {
   /**
    * 发送剪贴板或悬浮中转中的单条内容，不改变本机当前剪贴板。
    * @param entry 条目载荷：文本、稳定图片路径或文件路径集合。
-   * @returns 启动结果；文件传输在后台继续，多设备时先等待用户选择。
+   * @returns 启动结果；文本默认发送到全部已配对在线设备，图片和文件多设备时先等待用户选择。
    */
   public async sendEntry(entry: InterconnectSendEntry): Promise<{
     success: boolean
@@ -573,12 +603,17 @@ class InterconnectService {
     if (type === 'text') {
       const text = typeof entry.text === 'string' ? entry.text : ''
       if (!text) return { success: false, error: '没有可发送的文本' }
-      const record = this.pickTargetDevice()
-      if (!record)
-        return { success: false, error: '没有已配对的在线设备，请先在“设置 → 互联服务”配对' }
-      if (!this.sendClipboardText(record, text))
-        return { success: false, error: '对方不支持剪贴板同步' }
-      return { success: true, deviceId: record.id, deviceName: record.name }
+      // 文本条目默认发送到全部已配对在线设备，不局限于默认设备。
+      const { sentDevices, error } = this.broadcastClipboardText(text)
+      if (!sentDevices.length) return { success: false, error }
+      return {
+        success: true,
+        deviceId: sentDevices[0].id,
+        deviceName:
+          sentDevices.length === 1
+            ? sentDevices[0].name
+            : `所有已连接设备（${sentDevices.length} 台）`
+      }
     }
 
     const files =
@@ -651,8 +686,8 @@ class InterconnectService {
       return this.sendFiles([filePath], choice.target.id)
     }
 
-    const target = this.pickTargetDevice()
-    if (!target)
+    const online = this.getOnlinePairedDevices()
+    if (!online.length)
       return { success: false, error: '没有已配对的在线设备，请先在“设置 → 互联服务”配对' }
 
     const text =
@@ -665,10 +700,10 @@ class InterconnectService {
         this.applyingRemoteClipboard = false
       }, 300)
     }
-    const sent = this.syncClipboard(target.id)
+    const sent = this.syncClipboard()
     return sent.success
-      ? { success: true, deviceId: target.id }
-      : { success: false, error: sent.error, deviceId: target.id }
+      ? { success: true, deviceId: online[0].id }
+      : { success: false, error: sent.error, deviceId: online[0].id }
   }
 
   /**
@@ -1318,8 +1353,8 @@ class InterconnectService {
       transfer.status = 'done'
       transfer.speed = 0
       transfer.updatedAt = Date.now()
+      // 接收过程已自动唤起“互联传输”进度窗展示完成态与“打开位置”，不再额外弹出打开窗口的通知。
       this.publishTransfers()
-      this.notify('互联传输', `已接收 ${path.basename(destination)}`, 'panel')
       if (request.open) await shell.openPath(destination)
     } catch (error) {
       console.warn('[Interconnect] 接收文件失败:', (error as Error).message)

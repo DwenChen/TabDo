@@ -1296,13 +1296,15 @@ export function showAreaRecordingBorder(area: {
 	height: number;
 }): void {
 	hideAreaRecordingBorder();
-	const outset = 3;
+	const outset = 2;
 	const win = new BrowserWindow({
 		x: Math.round(area.x) - outset,
 		y: Math.round(area.y) - outset,
 		width: Math.round(area.width) + outset * 2,
 		height: Math.round(area.height) + outset * 2,
 		frame: false,
+		thickFrame: false,
+		roundedCorners: false,
 		transparent: true,
 		resizable: false,
 		movable: false,
@@ -1327,9 +1329,10 @@ export function showAreaRecordingBorder(area: {
 		if (areaRecordingBorderWindow === win) areaRecordingBorderWindow = null;
 	});
 
+	// 使用简洁的 2px 翡翠绿实线边框，去除白色虚线与阴影。
 	const html = `<!DOCTYPE html><html><head><style>
-html,body{margin:0;height:100%;background:transparent;overflow:hidden}
-div{position:fixed;inset:0;border:2px dashed rgba(255,255,255,.95);box-shadow:0 0 0 1px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.45)}
+html,body{margin:0;width:100%;height:100%;background:transparent;overflow:hidden}
+div{position:fixed;inset:0;box-sizing:border-box;border:2px solid rgba(16,185,129,0.92);border-radius:2px}
 </style></head><body><div></div></body></html>`;
 	void win
 		.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)

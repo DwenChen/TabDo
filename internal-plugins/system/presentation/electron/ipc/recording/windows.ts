@@ -182,7 +182,7 @@ export function waitForWindowsCaptureStop(
 }
 
 export function attachWindowsCaptureLifecycle(proc: ChildProcessWithoutNullStreams) {
-	proc.once("close", () => {
+	proc.once("close", (code, signal) => {
 		const wasActive = windowsNativeCaptureActive;
 		setWindowsCaptureProcess(null);
 
@@ -190,6 +190,11 @@ export function attachWindowsCaptureLifecycle(proc: ChildProcessWithoutNullStrea
 			return;
 		}
 
+		console.warn("[windows-capture] exited unexpectedly", {
+			code,
+			signal,
+			output: windowsCaptureOutputBuffer.trim().slice(-1500),
+		});
 		setWindowsNativeCaptureActive(false);
 		setWindowsCaptureStopRequested(false);
 
